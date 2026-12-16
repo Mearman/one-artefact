@@ -30,6 +30,7 @@
       case 'm': return new Map(body.map(function (pair) { return [pair[0], toValue(pair[1])]; }));
       case 'repeat_bytes': return fromHex(body.hex.repeat(body.count));
       case 'range_ints': return Array.from({ length: body }, function (_, i) { return BigInt(i); });
+      case 'nested': { let value = []; for (let i = 1; i < body; i++) value = [value]; return value; }
       default: throw new Error('unknown tag ' + tag);
     }
   }
@@ -65,8 +66,10 @@
           if (JSON.stringify(got) !== JSON.stringify(want)) failures.push('FAIL ' + testCase.name + ' got ' + JSON.stringify(got).slice(0, 120));
           continue;
         }
-        const wellFormed = reply.length > 7 && reply[0] === 1 && reply[1] === 7 && reply[6] === 3 && oa.errorNames[reply[7]] !== undefined;
-        const got = wellFormed ? { error: oa.errorNames[reply[7]] } : { unexpected: Array.from(reply.slice(0, 20)) };
+        // The whole 64-bit code is compared, so a code that differs from a schema code only above its low byte is not mistaken for it.
+        const wellFormed = reply.length >= 15 && reply[0] === 1 && reply[1] === 7 && reply[6] === 3;
+        const code = wellFormed ? new DataView(reply.buffer, reply.byteOffset, reply.length).getBigInt64(7, true).toString() : undefined;
+        const got = code !== undefined && Object.prototype.hasOwnProperty.call(oa.errorNames, code) ? { error: oa.errorNames[code] } : { unexpected: Array.from(reply.slice(0, 20)) };
         if (JSON.stringify(got) !== JSON.stringify(testCase.expect)) {
           failures.push('FAIL ' + testCase.name + ' expected ' + JSON.stringify(testCase.expect) + ' got ' + JSON.stringify(got));
         }

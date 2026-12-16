@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'gen', 'templates', 'wasm-call.js.tmpl'), 'utf8');
-const wasmCaller = new Function(source + '\nreturn wasmCaller;')();
+const { wasmCaller, recoveringCaller } = new Function(source + '\nreturn { wasmCaller, recoveringCaller };')();
 
 const HIGH = 0x80000000;
 const memory = { buffer: new ArrayBuffer(HIGH + 0x4000) };
@@ -32,3 +32,24 @@ assert.deepStrictEqual(Array.from(response), [9, 8, 7]);
 assert.deepStrictEqual(Array.from(view.subarray(inAddress, inAddress + 4)), [1, 2, 3, 4]);
 assert.deepStrictEqual(freed, [[inAddress, 4], [outAddress, 3]]);
 console.log('wasm adapter reads addresses above 2 GiB as unsigned');
+
+// A trap discards the instance: the call that trapped still throws, and the next call runs on a fresh one.
+let instances = 0;
+const recovering = recoveringCaller(() => {
+  const generation = ++instances;
+  return {
+    memory: { buffer: new ArrayBuffer(64) },
+    oa_alloc: () => 0,
+    oa_call: () => {
+      if (generation === 1) throw new WebAssembly.RuntimeError('unreachable');
+      return 8;
+    },
+    oa_result_len: () => 0,
+    oa_free: () => {},
+  };
+});
+assert.throws(() => recovering(0, new Uint8Array(1)), WebAssembly.RuntimeError);
+assert.strictEqual(instances, 2);
+recovering(0, new Uint8Array(1));
+assert.strictEqual(instances, 2);
+console.log('wasm adapter replaces its instance after a trap');

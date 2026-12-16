@@ -33,6 +33,11 @@ def to_value(tagged):
         return bytes.fromhex(body["hex"]) * body["count"]
     if tag == "range_ints":
         return list(range(body))
+    if tag == "nested":
+        value = []
+        for _ in range(body - 1):
+            value = [value]
+        return value
     raise ValueError("unknown tag " + tag)
 
 
@@ -95,8 +100,9 @@ def main():
                     failures += 1
                     print("FAIL", case["name"], "got", str(actual)[:120])
                 continue
-            well_formed = len(response) > 7 and response[0] == 1 and response[1] == 7 and response[6] == 3
-            actual = {"error": oa._CLASSES[response[7]].__name__} if well_formed and response[7] in oa._CLASSES else {"unexpected": response.hex()[:40]}
+            well_formed = len(response) >= 15 and response[0] == 1 and response[1] == 7 and response[6] == 3
+            code = int.from_bytes(response[7:15], "little", signed=True) if well_formed else None
+            actual = {"error": oa._CLASSES[code].__name__} if code in oa._CLASSES else {"unexpected": response.hex()[:40]}
             if actual != case["expect"]:
                 failures += 1
                 print("FAIL", case["name"], "expected", case["expect"], "got", actual)

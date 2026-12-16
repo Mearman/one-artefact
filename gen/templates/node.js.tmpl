@@ -47,9 +47,9 @@ if (native !== undefined) {
   };
   readInt64 = (response, offset) => (response === out ? outView.getBigInt64(offset, true) : readInt64FromBytes(response, offset));
 } else {
-  const wasm = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.join(__dirname, 'oa.wasm'))), {});
+  const wasmModule = new WebAssembly.Module(fs.readFileSync(path.join(__dirname, 'oa.wasm')));
   backend = 'wasm';
-  rawCall = wasmCaller(wasm.exports);
+  rawCall = recoveringCaller(() => new WebAssembly.Instance(wasmModule, {}).exports);
   exactCall = rawCall;
   viewCall = rawCall;
   readInt64 = readInt64FromBytes;

@@ -1229,6 +1229,44 @@
      ]
     }
    }
+  },
+  {
+   "name": "echo nesting at the depth limit",
+   "op": "echo",
+   "args": [
+    {
+     "nested": 64
+    }
+   ],
+   "expect": {
+    "ok": {
+     "nested": 64
+    }
+   }
+  },
+  {
+   "name": "echo nesting beyond the depth limit is Limit in the facade",
+   "op": "echo",
+   "args": [
+    {
+     "nested": 65
+    }
+   ],
+   "expect": {
+    "error": "Limit"
+   }
+  },
+  {
+   "name": "concat of an empty packed list is the empty string",
+   "raw": {
+    "op": 2,
+    "hex": "07010000000900000000"
+   },
+   "expect": {
+    "ok": {
+     "s": ""
+    }
+   }
   }
  ]
 }
