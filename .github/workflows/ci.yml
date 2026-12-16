@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-22.04, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -28,6 +28,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
+      - name: install Binaryen
+        run: npm install --global binaryen
       - name: gate
         shell: bash
         run: sh scripts/gate.sh
@@ -45,13 +47,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: '3.8', node: '10' }
-          - { os: ubuntu-latest, python: '3.9', node: '12' }
-          - { os: ubuntu-latest, python: '3.10', node: '14' }
-          - { os: ubuntu-latest, python: '3.11', node: '16' }
-          - { os: ubuntu-latest, python: '3.12', node: '18' }
-          - { os: ubuntu-latest, python: '3.13', node: '20' }
-          - { os: ubuntu-latest, python: '3.14', node: '22' }
+          - { os: ubuntu-22.04, python: '3.8', node: '10' }
+          - { os: ubuntu-22.04, python: '3.9', node: '12' }
+          - { os: ubuntu-22.04, python: '3.10', node: '14' }
+          - { os: ubuntu-22.04, python: '3.11', node: '16' }
+          - { os: ubuntu-22.04, python: '3.12', node: '18' }
+          - { os: ubuntu-22.04, python: '3.13', node: '20' }
+          - { os: ubuntu-22.04, python: '3.14', node: '22' }
           - { os: windows-latest, python: '3.8', node: '10' }
           - { os: windows-latest, python: '3.10', node: '16' }
           - { os: windows-latest, python: '3.12', node: '20' }

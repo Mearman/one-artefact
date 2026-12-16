@@ -81,7 +81,7 @@ def main():
     sys.path.insert(0, sys.argv[1])
     import oa
 
-    cases = json.loads((HERE / "cases.json").read_text())["cases"]
+    cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]
     failures = 0
     for case in cases:
         function = getattr(oa, case["op"])
