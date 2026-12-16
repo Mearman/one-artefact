@@ -1210,6 +1210,25 @@
    "expect": {
     "error": "Limit"
    }
+  },
+  {
+   "name": "a packed list of floats echoes back through the facade decoder",
+   "raw": {
+    "op": 4,
+    "hex": "07010000000902000000000000000000f83f0000000000000440"
+   },
+   "expect": {
+    "ok": {
+     "l": [
+      {
+       "f": 1.5
+      },
+      {
+       "f": 2.5
+      }
+     ]
+    }
+   }
   }
  ]
 }

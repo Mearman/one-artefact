@@ -88,6 +88,13 @@ def main():
         if "raw" in case:
             # A request sent as bytes: the error code in the response must be the code the schema gives the named error, which ties the core's codes to the schema.
             response = oa._oa_native.call(case["raw"]["op"], bytes.fromhex(case["raw"]["hex"]))
+            if "ok" in case["expect"]:
+                # A successful raw call is decoded with the facade's own decoder, which reaches wire forms no typed operation returns.
+                actual = {"ok": to_tagged(oa._result(response))} if response[:1] == b"\x00" else {"unexpected": response.hex()[:40]}
+                if not same({"ok": expand(case["expect"]["ok"])}, actual):
+                    failures += 1
+                    print("FAIL", case["name"], "got", str(actual)[:120])
+                continue
             well_formed = len(response) > 7 and response[0] == 1 and response[1] == 7 and response[6] == 3
             actual = {"error": oa._CLASSES[response[7]].__name__} if well_formed and response[7] in oa._CLASSES else {"unexpected": response.hex()[:40]}
             if actual != case["expect"]:
@@ -116,6 +123,13 @@ def main():
         print("FAIL a response with trailing bytes was accepted")
     except oa.OaError:
         pass
+    # A subclass of float (numpy's float64 is one) is accepted inside a list of floats as it is alone.
+    class Subfloat(float):
+        pass
+
+    if oa.sum_f64([Subfloat(1.0), 2.0]) != 3.0:
+        failures += 1
+        print("FAIL a float subclass inside a list of floats was not summed")
     # The integer specialisation (decision 0004) frames its request without the generic codec; both paths must return the same value.
     for a, b in ((0, 0), (2, 3), (-1, 1), (2**62, 2**62 - 1), (-(2**63), 0), (2**63 - 1, -(2**63 - 1))):
         specialised = oa.add(a, b)

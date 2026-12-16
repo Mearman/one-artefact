@@ -26,6 +26,9 @@ mod platform {
 
 #[cfg(windows)]
 mod platform {
+    const OLDEST_MINOR: u32 = 8;
+    const NEWEST_MINOR: u32 = 99;
+
     use super::*;
     use std::ptr::null;
 
@@ -41,7 +44,8 @@ mod platform {
         if !found.is_null() {
             return found;
         }
-        for minor in 8..=40 {
+        // The versioned library is looked up and python3.dll is not, because python3.dll is only a forwarder and is not loaded unless something linked it, while the versioned library always is. The range is every minor version from the oldest supported to a bound far above any that exists; a Python outside it fails to import with a message saying so.
+        for minor in OLDEST_MINOR..=NEWEST_MINOR {
             let library = format!("python3{minor}.dll\0");
             let module = GetModuleHandleA(library.as_ptr() as *const c_char);
             if !module.is_null() {
