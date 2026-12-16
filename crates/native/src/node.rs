@@ -1,6 +1,8 @@
-//! The Node adapter: exposes `call(op, payload)` through Node-API.
+//! The Node adapter: exposes `call(op, payload[, out])` through Node-API.
 //!
 //! Node-API is ABI-stable across Node releases, so the same compiled file serves every Node version that provides the functions resolved below.
+//!
+//! With two arguments the response is returned as a new Buffer. With a third argument, a caller-owned Buffer, the response is written into it and its length is returned as a number, so a call allocates nothing; a response longer than that buffer is returned as a new ArrayBuffer instead.
 
 use crate::resolve;
 use std::ffi::{c_char, c_int, c_void};
@@ -28,6 +30,8 @@ struct Api {
     get_buffer_info: unsafe extern "C" fn(Env, Value, *mut *mut c_void, *mut usize) -> c_int,
     create_buffer_copy:
         unsafe extern "C" fn(Env, usize, *const c_void, *mut *mut c_void, *mut Value) -> c_int,
+    create_uint32: unsafe extern "C" fn(Env, u32, *mut Value) -> c_int,
+    create_arraybuffer: unsafe extern "C" fn(Env, usize, *mut *mut c_void, *mut Value) -> c_int,
     throw_type_error: unsafe extern "C" fn(Env, *const c_char, *const c_char) -> c_int,
 }
 
@@ -41,6 +45,8 @@ fn api() -> Option<&'static Api> {
             get_value_uint32: resolve::function(c"napi_get_value_uint32")?,
             get_buffer_info: resolve::function(c"napi_get_buffer_info")?,
             create_buffer_copy: resolve::function(c"napi_create_buffer_copy")?,
+            create_uint32: resolve::function(c"napi_create_uint32")?,
+            create_arraybuffer: resolve::function(c"napi_create_arraybuffer")?,
             throw_type_error: resolve::function(c"napi_throw_type_error")?,
         })
     })
@@ -58,12 +64,12 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
         (api.throw_type_error)(
             env,
             null_mut::<c_char>() as *const c_char,
-            c"call(op: number, payload: Buffer)".as_ptr(),
+            c"call(op: number, payload: Buffer, out?: Buffer)".as_ptr(),
         );
         null_mut()
     };
-    let mut argc: usize = 2;
-    let mut argv: [Value; 2] = [null_mut(); 2];
+    let mut argc: usize = 3;
+    let mut argv: [Value; 3] = [null_mut(); 3];
     if (api.get_cb_info)(
         env,
         info,
@@ -72,7 +78,7 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
         null_mut(),
         null_mut(),
     ) != OK
-        || argc != 2
+        || !(2..=3).contains(&argc)
     {
         return usage();
     }
@@ -91,8 +97,28 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
         std::slice::from_raw_parts(data as *const u8, length)
     };
     let response = oa_core::handle(op, input);
-    let mut out_data: *mut c_void = null_mut();
     let mut result: Value = null_mut();
+    if argc == 3 {
+        let mut out_data: *mut c_void = null_mut();
+        let mut out_length: usize = 0;
+        if (api.get_buffer_info)(env, argv[2], &mut out_data, &mut out_length) != OK {
+            return usage();
+        }
+        if response.len() <= out_length {
+            std::ptr::copy_nonoverlapping(response.as_ptr(), out_data as *mut u8, response.len());
+            if (api.create_uint32)(env, response.len() as u32, &mut result) != OK {
+                return usage();
+            }
+        } else {
+            let mut data: *mut c_void = null_mut();
+            if (api.create_arraybuffer)(env, response.len(), &mut data, &mut result) != OK {
+                return usage();
+            }
+            std::ptr::copy_nonoverlapping(response.as_ptr(), data as *mut u8, response.len());
+        }
+        return result;
+    }
+    let mut out_data: *mut c_void = null_mut();
     if (api.create_buffer_copy)(
         env,
         response.len(),

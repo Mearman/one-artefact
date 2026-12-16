@@ -18,6 +18,8 @@ pub enum Value {
     Str(String),
     Bytes(Vec<u8>),
     List(Vec<Value>),
+    /// A packed array of floats: the wire form of a `list<f64>` argument, which lets a host hand over a whole numeric array without per-element framing.
+    Floats(Vec<f64>),
     /// A map keeps its entries in insertion order so that encoding is deterministic.
     Map(Vec<(String, Value)>),
 }

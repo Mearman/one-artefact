@@ -56,17 +56,21 @@ fn divide(args: Vec<Value>) -> Result<Value, Error> {
 }
 
 fn sum_f64(args: Vec<Value>) -> Result<Value, Error> {
-    let Value::List(items) = one(args)? else {
-        return Err(bad("expected a list"));
-    };
-    let mut total = 0.0f64;
-    for item in items {
-        let Value::Float(x) = item else {
-            return Err(bad("expected a list of floats"));
-        };
-        total += x;
+    // Both forms add from positive zero in order, so the packed and unpacked results are bit-identical.
+    match one(args)? {
+        Value::Floats(values) => Ok(Value::Float(values.iter().fold(0.0, |total, x| total + x))),
+        Value::List(items) => {
+            let mut total = 0.0f64;
+            for item in items {
+                let Value::Float(x) = item else {
+                    return Err(bad("expected a list of floats"));
+                };
+                total += x;
+            }
+            Ok(Value::Float(total))
+        }
+        _ => Err(bad("expected a list")),
     }
-    Ok(Value::Float(total))
 }
 
 fn concat(args: Vec<Value>) -> Result<Value, Error> {

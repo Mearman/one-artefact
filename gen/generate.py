@@ -42,6 +42,42 @@ def js_type_literal(t):
     return "[%s]" % ", ".join(json.dumps(part) if isinstance(part, str) else js_type_literal(part) for part in t)
 
 
+def is_integer_call(params, result):
+    """True when every parameter and the result are 64-bit integers, which the facades frame without the generic codec."""
+    return result == ("i64",) and all(t == ("i64",) for _, t in params)
+
+
+def python_integer_function(op, params, signature, result):
+    fmt = "<BI" + "Bq" * len(params)
+    frame_values = ", ".join(["7", str(len(params))] + ["3, %s" % name for name, _ in params])
+    checks = " or ".join("not _is_int(%s)" % name for name, _ in params)
+    return (
+        "_frame_%(name)s = struct.Struct(%(fmt)r).pack\n\n\n"
+        'def %(name)s(%(signature)s) -> int:\n    """%(doc)s"""\n'
+        '    if %(checks)s:\n        raise TypeError("expected int")\n'
+        "    response = _native_call(%(id)d, _frame_%(name)s(%(frame)s))\n"
+        "    if response[0] == 0:\n        return _unpack_i64(response, 2)[0]\n"
+        "    return _fail(response)\n"
+    ) % {"name": op["name"], "fmt": fmt, "signature": signature, "doc": op["doc"], "checks": checks, "id": op["id"], "frame": frame_values}
+
+
+def node_integer_function(op, params, names):
+    size = 5 + 9 * len(params)
+    sets = "\n".join(
+        "  frame_%s.setBigInt64(%d, checkInt(%s), true);" % (op["name"], 6 + 9 * i, name) for i, (name, _) in enumerate(params)
+    )
+    tags = "\n".join("frame_%s_bytes[%d] = 3;" % (op["name"], 5 + 9 * i) for i in range(len(params)))
+    return (
+        "const frame_%(name)s_bytes = Buffer.alloc(%(size)d);\n"
+        "frame_%(name)s_bytes[0] = 7;\nframe_%(name)s_bytes.writeUInt32LE(%(count)d, 1);\n%(tags)s\n"
+        "const frame_%(name)s = new DataView(frame_%(name)s_bytes.buffer, frame_%(name)s_bytes.byteOffset, %(size)d);\n\n"
+        "/** %(doc)s */\nfunction %(name)s(%(names)s) {\n%(sets)s\n"
+        "  const response = rawCall(%(id)d, frame_%(name)s_bytes);\n"
+        "  if (response[0] === 0) return readInt64(response, 2);\n"
+        "  return fail(response);\n}\n"
+    ) % {"name": op["name"], "size": size, "count": len(params), "tags": tags, "doc": op["doc"], "names": names, "sets": sets, "id": op["id"]}
+
+
 def generate(schema, out_dir):
     errors = schema["errors"]
     operations = schema["operations"]
@@ -59,16 +95,19 @@ def generate(schema, out_dir):
         signature = ", ".join("%s: %s" % (name, py_annotation(t)) for name, t in params)
         types = ", ".join(py_type_literal(t) for _, t in params) + ("," if len(params) == 1 else "")
         args = ", ".join(name for name, _ in params) + ("," if len(params) == 1 else "")
+        if is_integer_call(params, result):
+            functions.append(python_integer_function(op, params, signature, result))
+            continue
         functions.append(
             'def %s(%s) -> %s:\n    """%s"""\n    return _call(%d, (%s), (%s))\n'
             % (op["name"], signature, py_annotation(result), op["doc"], op["id"], types, args)
         )
-    py = (HERE / "templates" / "python.py.tmpl").read_text()
+    py = (HERE / "templates" / "python.py.tmpl").read_text(encoding="utf-8")
     py = py.replace("@@ERROR_CLASSES@@", classes).replace("@@CLASS_TABLE@@", class_table)
     py = py.replace("@@FUNCTIONS@@", "\n\n".join(functions)).replace("@@ALL@@", ", ".join(repr(n) for n in exports))
     py_dir = Path(out_dir) / "python" / "oa"
     py_dir.mkdir(parents=True, exist_ok=True)
-    (py_dir / "__init__.py").write_text(py)
+    (py_dir / "__init__.py").write_text(py, encoding="utf-8")
     (py_dir / "py.typed").write_text("")
 
     # Node
@@ -88,26 +127,29 @@ def generate(schema, out_dir):
         result = parse_type(op["result"])
         names = ", ".join(name for name, _ in params)
         types = ", ".join(js_type_literal(t) for _, t in params)
-        js_functions.append(
-            "/** %s */\nfunction %s(%s) {\n  return call(%d, [%s], [%s]);\n}\n" % (op["doc"], op["name"], names, op["id"], names, types)
-        )
+        if is_integer_call(params, result):
+            js_functions.append(node_integer_function(op, params, names))
+        else:
+            js_functions.append(
+                "/** %s */\nfunction %s(%s) {\n  return call(%d, [%s], [%s]);\n}\n" % (op["doc"], op["name"], names, op["id"], names, types)
+            )
         dts.append("/** %s */" % op["doc"])
         dts.append("export function %s(%s): %s;" % (op["name"], ", ".join("%s: %s" % (n, ts_annotation(t)) for n, t in params), ts_annotation(result)))
-    js = (HERE / "templates" / "node.js.tmpl").read_text()
+    js = (HERE / "templates" / "node.js.tmpl").read_text(encoding="utf-8")
     js = js.replace("@@ERROR_CLASSES@@", js_classes).replace("@@CLASS_TABLE@@", js_table)
     js = js.replace("@@FUNCTIONS@@", "\n".join(js_functions))
     js = js.replace("@@EXPORTS@@", "\n".join("exports.%s = %s;" % (n, n) for n in js_exports if n != "backend"))
     node_dir = Path(out_dir) / "node" / "oa"
     node_dir.mkdir(parents=True, exist_ok=True)
-    (node_dir / "index.js").write_text(js)
-    (node_dir / "index.d.ts").write_text("\n".join(dts) + "\n")
-    (node_dir / "package.json").write_text(json.dumps({"name": "oa", "version": "0.0.0", "main": "index.js", "types": "index.d.ts", "private": True}, indent=2) + "\n")
+    (node_dir / "index.js").write_text(js, encoding="utf-8")
+    (node_dir / "index.d.ts").write_text("\n".join(dts) + "\n", encoding="utf-8")
+    (node_dir / "package.json").write_text(json.dumps({"name": "oa", "version": "0.0.0", "main": "index.js", "types": "index.d.ts", "private": True}, indent=2) + "\n", encoding="utf-8")
 
 
 def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
-    schema = json.loads(Path(sys.argv[1]).read_text())
+    schema = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     generate(schema, sys.argv[2])
 
 
