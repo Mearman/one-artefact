@@ -1,0 +1,39 @@
+# Architecture
+
+## Shape
+
+```
+schema/api.json -> gen/generate.py -> Python facade   (dist/python/oa)
+                                   -> Node facade     (dist/node/oa)
+
+crates/core   the operations, the value model and the codec (Rust)
+crates/native one shared library: Python extension and Node addon at once
+crates/wasm   the same core behind a four-function ABI, built to wasm
+```
+
+The core knows nothing about any host. It exposes one function: it takes an operation identifier and an encoded request and returns an encoded response ([wire format](wire-format.md)). Everything else is an adapter around that function.
+
+## The native module
+
+One compiled file exports the entry point each host looks for, `PyInit__oa_native` for CPython and `napi_register_module_v1` for Node. The package copies that file under the name each runtime imports (`_oa_native.abi3.so` or `.pyd`, and `_oa_native.node`). The runtime's own import statement is therefore the loader.
+
+The file links against neither host. Each host function it needs is looked up by name in the process that imported it, on first use. A conventional extension references those functions as undefined symbols, and a loader that binds eagerly refuses the file in the host that does not provide them ([decision 0001](decisions/0001-one-file-resolving-host-functions-at-run-time.md)).
+
+## The wasm module
+
+The same core is built to wasm with a plain C ABI over linear memory: allocate, call, read the result length, free. The compiler's output uses instructions that older engines reject, so the build lowers it to the 1.0 instruction set with Binaryen ([decision 0003](decisions/0003-wasm-lowered-to-the-1-0-instruction-set.md)). The Node facade uses it when the native file cannot be loaded.
+
+## The facades
+
+`gen/generate.py` reads `schema/api.json` and emits, for each language, one typed function per operation, one error class per schema error, and type declarations. The codec and the error mapping are written once, in `gen/templates`, and do not change when an operation is added. Operations whose parameters and result are all integers are framed without the generic codec ([decision 0004](decisions/0004-generate-facades-and-specialise-the-integer-path.md)).
+
+## What is not evaluated
+
+- **Browsers.** The wasm module runs in Node here. No browser loads it in CI, and no browser facade is generated.
+- **Python without a native file.** There is no wasm backend for Python, because running wasm from Python needs a third-party runtime, which the architecture rules out for the consumer. A platform with no built file has no Python backend.
+- **Platforms outside the CI matrix.** Linux on 32-bit and on ARM, musl, and Alpine are not built or run. macOS runs on the architecture of the CI runner only.
+- **Python without the GIL, and Python subinterpreters.** The module is written for the stable ABI of a GIL build.
+- **Threads and asynchronous calls.** Every call is synchronous and runs on the caller's thread.
+- **Callbacks into the host, streaming, and handles that outlive a call.** The boundary carries values only.
+- **Publishing.** Nothing here is published to a registry.
+- **Other source languages.** The architecture needs a C-ABI shared library with two named exports and a wasm build, which several languages can produce. Only Rust is built and measured.

@@ -1,0 +1,35 @@
+# Wire format
+
+Every backend (the native module and the wasm module) speaks the same byte format, and every facade encodes and decodes it. The format is defined here and implemented in `crates/core/src/wire.rs`. All integers and floats are little-endian.
+
+## Values
+
+Each value is one tag byte followed by its payload.
+
+| Tag | Value | Payload |
+| --- | --- | --- |
+| 0 | null | none |
+| 1 | false | none |
+| 2 | true | none |
+| 3 | integer | 8 bytes, signed two's complement |
+| 4 | float | 8 bytes, IEEE 754 binary64 |
+| 5 | string | `u32` byte length, then UTF-8 bytes |
+| 6 | bytes | `u32` byte length, then the bytes |
+| 7 | list | `u32` count, then that many values |
+| 8 | map | `u32` count, then per entry a `u32` key length, the UTF-8 key and a value |
+| 9 | floats | `u32` count, then that many 8-byte floats with no tags |
+
+Tag 9 is the packed form of a list of floats. A facade uses it for a `list<f64>` parameter so that a numeric array crosses with one copy. A decoder returns it as a list of floats, so a packed list and a tagged list of floats mean the same thing.
+
+A map keeps its entries in insertion order, which keeps encoding deterministic.
+
+## Requests and responses
+
+A request is an encoded list of arguments, sent with an operation identifier from `schema/api.json`. A response is one status byte followed by an encoded value. Status `0` carries the result. Status `1` carries a two-element list of an error code and a message; the codes are the `errors` table in the schema.
+
+## Rules a decoder enforces
+
+- Input is rejected, never read past its end: a truncated value, trailing bytes after the top-level value, an unknown tag and invalid UTF-8 are all `Malformed`.
+- A declared count is checked against the bytes that remain before anything is allocated, so a four-byte input cannot request gigabytes.
+- Nesting deeper than a fixed limit is `Limit`, so recursion cannot exhaust the stack.
+- An encoder writes every NaN as one bit pattern, so two backends produce identical bytes for the same value.

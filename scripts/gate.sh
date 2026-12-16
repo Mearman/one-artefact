@@ -47,6 +47,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 "$py" scripts/build.py
 
+# The experiment behind decision 0001: a run-time-resolved module must load in both hosts.
+"$py" experiments/link_time.py
+
 # One conformance suite, run against every backend the build emits. Each run asserts which backend answered.
 "$py" conformance/run.py dist/python
 node conformance/run.js dist/node/oa native
