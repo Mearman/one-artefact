@@ -62,10 +62,12 @@ def no_third_party_dependency(dist):
     """The facades load with nothing the host does not ship: Python with site packages switched off, Node with no extra module path, and every module that loaded is the package's own or the standard library's."""
     python_dist = str((Path(dist) / "python").resolve())
     probe = (
-        "import sys, sysconfig; sys.path.insert(0, sys.argv[1]);"
+        "import os, sys, sysconfig; sys.path.insert(0, sys.argv[1]);"
         "import oa; assert oa.add(2, 3) == 5;"
-        "stdlib = [sysconfig.get_path('stdlib'), sysconfig.get_path('platstdlib')];"
-        "bad = [m.__file__ for m in list(sys.modules.values()) if getattr(m, '__file__', None) and not m.__file__.startswith(sys.argv[1]) and not any(m.__file__.startswith(s) for s in stdlib) and not m.__file__.endswith(('.so', '.pyd', '.dll', '.dylib'))];"
+        # Paths are compared after resolving links and folding case, because the file system of a Windows host ignores case and its standard library path is spelled differently by sysconfig and by the import system.
+        "norm = lambda p: os.path.normcase(os.path.realpath(p));"
+        "roots = [norm(sys.argv[1])] + [norm(sysconfig.get_path(k)) for k in ('stdlib', 'platstdlib')];"
+        "bad = [m.__file__ for m in list(sys.modules.values()) if getattr(m, '__file__', None) and not any(norm(m.__file__).startswith(r) for r in roots) and not m.__file__.endswith(('.so', '.pyd', '.dll', '.dylib'))];"
         "assert not bad, bad"
     )
     subprocess.run([sys.executable, "-I", "-S", "-c", probe, python_dist], check=True)
