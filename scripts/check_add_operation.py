@@ -39,8 +39,11 @@ def tracked_files():
     return [line for line in listing.stdout.splitlines() if (ROOT / line).is_file()]
 
 
-def run(command, cwd, env=None):
-    subprocess.run(command, cwd=cwd, check=True, env=env)
+def run(command, cwd, env=None, stdin_path=None):
+    if stdin_path is None:
+        subprocess.run(command, cwd=cwd, check=True, env=env)
+    else:
+        subprocess.run(command, cwd=cwd, check=True, env=env, input=stdin_path.read_bytes())
 
 
 def main():
@@ -74,7 +77,12 @@ def main():
                 copy,
                 {**os.environ, "OA_BACKEND": backend},
             )
-        print("check_add_operation: the new operation answers from Python native and from Node native and wasm")
+        # The browser facade cannot be run here, but it must at least parse and export the new operation.
+        web = copy / "dist" / "web" / "oa" / "index.mjs"
+        run(["node", "--check", "--input-type=module"], copy, stdin_path=web)
+        if "negate" not in web.read_text(encoding="utf-8"):
+            raise SystemExit("check_add_operation: the browser facade does not contain the new operation")
+        print("check_add_operation: the new operation answers from Python native and from Node native and wasm, and the browser facade exports it")
     return 0
 
 
