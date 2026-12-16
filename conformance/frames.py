@@ -4,7 +4,7 @@
 Usage:
   frames.py write <corpus file>           writes a deterministic corpus of request frames frames.py hash <package dir> <corpus>   answers every frame with the Python native module and prints a digest of the responses
 
-A frame is an operation identifier and request bytes. The corpus holds well-formed requests for every operation, requests with wrong argument shapes, and mutations of both (flipped bytes, truncation, appended bytes and pure noise). Every backend must answer every frame with a well-formed response and without crashing, and every backend must produce the same bytes, so the digests of all backends must be equal. conformance/frames.js prints the digest for the Node backends, and scripts/gate.sh compares them.
+A frame is an operation identifier and request bytes. The corpus holds well-formed requests for every operation, requests with wrong argument shapes, and mutations of both (flipped bytes, truncation, appended bytes and pure noise). Every backend must answer every frame with a well-formed response and without crashing, and every backend must produce the same bytes, so the digests of all backends must be equal. conformance/frames.js prints the digest for the Node backends, and conformance/parity.sh compares them.
 """
 import hashlib
 import json

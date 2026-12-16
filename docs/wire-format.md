@@ -32,4 +32,4 @@ A request is an encoded list of arguments, sent with an operation identifier fro
 - Input is rejected, never read past its end: a truncated value, trailing bytes after the top-level value, an unknown tag and invalid UTF-8 are all `Malformed`.
 - A declared count is checked against the bytes that remain before anything is allocated, so a four-byte input cannot request gigabytes.
 - Nesting deeper than a fixed limit is `Limit`, so recursion cannot exhaust the stack.
-- An encoder writes every NaN as one bit pattern, so two backends produce identical bytes for the same value.
+- The core's encoder writes every NaN as one bit pattern, so two backends produce identical response bytes for the same value. A facade's tagged float does the same; its packed list of floats copies the bits it is given, which the core reads as the same value, and no result depends on them because every result is encoded by the core.
