@@ -33,4 +33,10 @@ const backend = 'wasm';
 
 @@CODEC@@
 
-export { @@EXPORT_NAMES@@, load, backend };
+function exportedRawCall(op, payload) {
+  if (!(payload instanceof Uint8Array)) throw new TypeError('payload must be a Uint8Array');
+  if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
+  return viewCall(op, payload);
+}
+
+export { @@EXPORT_NAMES@@, load, backend, ERROR_NAMES as errorNames, exportedRawCall as rawCall };

@@ -54,6 +54,17 @@
   function run(oa, cases) {
     const failures = [];
     for (const testCase of cases) {
+      if (testCase.raw) {
+        // A request sent as bytes: the error code in the response must be the code the schema gives the named error, which ties the core's codes to the schema.
+        const bytes = new Uint8Array((testCase.raw.hex.match(/../g) || []).map(function (pair) { return parseInt(pair, 16); }));
+        const reply = oa.rawCall(testCase.raw.op, bytes);
+        const wellFormed = reply.length > 7 && reply[0] === 1 && reply[1] === 7 && reply[6] === 3 && oa.errorNames[reply[7]] !== undefined;
+        const got = wellFormed ? { error: oa.errorNames[reply[7]] } : { unexpected: Array.from(reply.slice(0, 20)) };
+        if (JSON.stringify(got) !== JSON.stringify(testCase.expect)) {
+          failures.push('FAIL ' + testCase.name + ' expected ' + JSON.stringify(testCase.expect) + ' got ' + JSON.stringify(got));
+        }
+        continue;
+      }
       let actual;
       try {
         actual = { ok: toTagged(oa[testCase.op].apply(null, testCase.args.map(toValue))) };

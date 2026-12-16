@@ -150,7 +150,7 @@ def python_integer_function(op, params, signature, result):
         "    try:\n        frame = _frame_%(name)s(%(frame)s)\n"
         '    except struct.error:\n        raise OverflowError("integer out of 64-bit range") from None\n'
         "    _response = _native_call(%(id)d, frame)\n"
-        "    if _response[0] == 0:\n        return _unpack_i64(_response, 2)[0]\n"
+        "    if _response[0] == 0:\n        if _response[1] != 3 or len(_response) != 10:\n            _bad_result()\n        return _unpack_i64(_response, 2)[0]\n"
         "    return _fail(_response)\n"
     ) % {"name": op["name"], "fmt": fmt, "signature": signature, "doc": op["doc"], "checks": checks, "id": op["id"], "frame": frame_values}
 
@@ -158,16 +158,17 @@ def python_integer_function(op, params, signature, result):
 def js_integer_function(op, params, names):
     size = 5 + 9 * len(params)
     sets = "\n".join(
-        "  _frame_%s.setBigInt64(%d, checkInt(%s), true);" % (op["name"], 6 + 9 * i, name) for i, (name, _) in enumerate(params)
+        "  _fv_%s.setBigInt64(%d, checkInt(%s), true);" % (op["name"], 6 + 9 * i, name) for i, (name, _) in enumerate(params)
     )
-    tags = "\n".join("_frame_%s_bytes[%d] = 3;" % (op["name"], 5 + 9 * i) for i in range(len(params)))
+    tags = "\n".join("_fb_%s[%d] = 3;" % (op["name"], 5 + 9 * i) for i in range(len(params)))
     return (
-        "const _frame_%(name)s_bytes = new Uint8Array(%(size)d);\n"
-        "const _frame_%(name)s = new DataView(_frame_%(name)s_bytes.buffer);\n"
-        "_frame_%(name)s_bytes[0] = 7;\n_frame_%(name)s.setUint32(1, %(count)d, true);\n%(tags)s\n\n"
+        # The two prefixes differ, so no operation name can make one operation's declarations collide with another's.
+        "const _fb_%(name)s = new Uint8Array(%(size)d);\n"
+        "const _fv_%(name)s = new DataView(_fb_%(name)s.buffer);\n"
+        "_fb_%(name)s[0] = 7;\n_fv_%(name)s.setUint32(1, %(count)d, true);\n%(tags)s\n\n"
         "/** %(doc)s */\nfunction %(name)s(%(names)s) {\n  arity(arguments.length, %(count)d, '%(name)s');\n%(sets)s\n"
-        "  const _response = rawCall(%(id)d, _frame_%(name)s_bytes);\n"
-        "  if (_response[0] === 0) return readInt64(_response, 2);\n"
+        "  const _response = rawCall(%(id)d, _fb_%(name)s);\n"
+        "  if (_response[0] === 0) return _response[1] === 3 ? readInt64(_response, 2) : badResult();\n"
         "  return fail(_response);\n}\n"
     ) % {"name": op["name"], "size": size, "count": len(params), "tags": tags, "doc": op["doc"], "names": names, "sets": sets, "id": op["id"]}
 
@@ -230,7 +231,8 @@ def generate(schema, out_dir):
         declarations.append("/** %s */" % op["doc"])
         declarations.append("export function %s(%s): %s;" % (op["name"], ", ".join("%s: %s" % (n, ts_annotation(t)) for n, t in params), ts_annotation(result)))
     codec = (HERE / "templates" / "js-codec.js.tmpl").read_text(encoding="utf-8")
-    codec = codec.replace("@@ERROR_CLASSES@@", js_classes).replace("@@CLASS_TABLE@@", js_table)
+    name_table = ", ".join("%d: %s" % (e["code"], json.dumps(e["name"])) for e in errors)
+    codec = codec.replace("@@ERROR_CLASSES@@", js_classes).replace("@@CLASS_TABLE@@", js_table).replace("@@NAME_TABLE@@", name_table)
     codec = codec.replace("@@FUNCTIONS@@", "\n".join(js_functions))
     wasm_call = (HERE / "templates" / "wasm-call.js.tmpl").read_text(encoding="utf-8")
     names = ["OaError"] + [e["name"] for e in errors] + [op["name"] for op in operations]
@@ -240,6 +242,8 @@ def generate(schema, out_dir):
     node = node.replace("@@EXPORTS@@", "\n".join("exports.%s = %s;" % (n, n) for n in names))
     node_declarations = declarations + [
         "export const backend: 'native' | 'wasm';",
+        "/** The name of each error class by its code. */",
+        "export const errorNames: { [code: number]: string };",
         "/** Sends one encoded request and returns the encoded response, for tests and tools that speak the wire format directly. */",
         "export function rawCall(op: number, request: Uint8Array): Uint8Array;",
     ]
@@ -249,8 +253,12 @@ def generate(schema, out_dir):
     web = web.replace("@@WASM_CALL@@", wasm_call).replace("@@CODEC@@", codec).replace("@@EXPORT_NAMES@@", ", ".join(names))
     web_declarations = declarations + [
         "export const backend: 'wasm';",
+        "/** The name of each error class by its code. */",
+        "export const errorNames: { [code: number]: string };",
+        "/** Sends one encoded request and returns the encoded response, for tests and tools that speak the wire format directly. */",
+        "export function rawCall(op: number, request: Uint8Array): Uint8Array;",
         "/** Fetches and instantiates the wasm module; resolves once the operations can be called. `source` defaults to oa.wasm beside the module. */",
-        "export function load(source?: string | URL | Request | ArrayBuffer | ArrayBufferView): Promise<void>;",
+        "export function load(source?: string | URL | Request | Response | ArrayBuffer | ArrayBufferView): Promise<void>;",
     ]
     write_package(Path(out_dir) / "web" / "oa", "index.mjs", web, web_declarations, "index.d.mts", module_type=True)
 

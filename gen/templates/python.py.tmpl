@@ -193,6 +193,11 @@ def _result(response: bytes) -> Any:
     return value
 
 
+def _bad_result() -> Any:
+    """The integer path reads a fixed-size result; a response of another type would otherwise be read as an integer."""
+    raise _CLASSES.get(1, OaError)(1, "unexpected result type")
+
+
 def _fail(response: bytes) -> Any:
     (code, message) = _result(response)
     raise _CLASSES.get(code, OaError)(code, message)

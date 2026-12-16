@@ -42,7 +42,24 @@ def unusable_native_file(dist):
     print("host_mismatch: an unusable native file falls back to wasm, and is an error when native is required")
 
 
+def raw_call_arguments(dist):
+    """The raw call refuses anything but a Uint8Array and an identifier in range on both Node backends, so the byte-parity corpus that goes through it sees the same inputs on each."""
+    probe = (
+        "const oa = require(process.argv[1]);"
+        "for (const bad of ['abc', [7, 0, 0, 0, 0], new Float64Array(1)]) {"
+        "  let refused = false; try { oa.rawCall(4, bad); } catch (e) { refused = e instanceof TypeError; }"
+        "  if (!refused) throw new Error('rawCall accepted ' + Object.prototype.toString.call(bad));"
+        "}"
+        "let ranged = false; try { oa.rawCall(2 ** 32, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; }"
+        "if (!ranged) throw new Error('rawCall accepted an identifier out of range');"
+    )
+    for backend in ("native", "wasm"):
+        subprocess.run(["node", "-e", probe, str((Path(dist) / "node" / "oa").resolve())], check=True, env={**os.environ, "OA_BACKEND": backend})
+    print("host_mismatch: the raw call refuses the same arguments on both Node backends")
+
+
 def main():
+    raw_call_arguments(sys.argv[1])
     wrong_host(sys.argv[1])
     unusable_native_file(sys.argv[1])
     return 0

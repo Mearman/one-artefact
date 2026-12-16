@@ -46,6 +46,9 @@ class GeneratedCodeParses(unittest.TestCase):
     def test_an_integer_operation_with_no_parameters(self):
         self.check(schema_with(operation("zero", [])))
 
+    def test_two_integer_operations_whose_names_extend_one_another(self):
+        self.check(schema_with(operation("scale", [("a", "i64")], op_id=100), operation("scale_bytes", [("a", "i64")], op_id=101)))
+
     def test_parameters_named_like_a_generated_local(self):
         self.check(schema_with(operation("local", [("response", "i64"), ("frame", "i64")])))
 
