@@ -22,8 +22,25 @@ const CLASSES = {@@CLASS_TABLE@@};
 // The name of each error class by code, so that a runner can check that the core's codes are the schema's.
 const ERROR_NAMES = {@@NAME_TABLE@@};
 
-// The length of a typed array as the engine holds it. A subclass can define its own `length`, which would disagree with the bytes `set` copies, so the built-in getter is used.
-const typedArrayLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length').get;
+// An argument is read through the engine's own slots and never through a property a subclass or another object can redefine: a typed array's `length` can be overridden and then disagrees with the bytes `set` copies, a proxy answers `instanceof` for its target, and a value from another realm (an iframe, a `vm` context) fails `instanceof` while an array from it passes `Array.isArray`.
+const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+const typedArrayLength = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'length').get;
+const typedArrayTag = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag).get;
+const mapSize = Object.getOwnPropertyDescriptor(Map.prototype, 'size').get;
+
+// True for a Uint8Array or a Buffer of any realm and for a subclass of either, and false for a proxy of one: the tag getter answers from the internal slot and is undefined for anything else.
+function isUint8Array(value) {
+  return typedArrayTag.call(value) === 'Uint8Array';
+}
+
+function isMap(value) {
+  try {
+    mapSize.call(value);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
 
 class Writer {
   constructor() {
@@ -122,7 +139,7 @@ function writeString(w, value) {
 }
 
 function writeBytes(w, value) {
-  if (!(value instanceof Uint8Array)) throw new TypeError('expected Uint8Array');
+  if (!isUint8Array(value)) throw new TypeError('expected Uint8Array');
   w.byte(6);
   w.u32(typedArrayLength.call(value));
   w.bytes(value);
@@ -190,7 +207,7 @@ function writeAny(w, value, depth = 1) {
   if (typeof value === 'bigint') return writeInt(w, value);
   if (typeof value === 'number') return writeFloat(w, value);
   if (typeof value === 'string') return writeString(w, value);
-  if (value instanceof Uint8Array) return writeBytes(w, value);
+  if (isUint8Array(value)) return writeBytes(w, value);
   if (Array.isArray(value)) {
     w.byte(7);
     const at = w.placeholder();
@@ -202,7 +219,7 @@ function writeAny(w, value, depth = 1) {
     w.patchU32(at, count);
     return undefined;
   }
-  if (value instanceof Map) {
+  if (isMap(value)) {
     // A Map keeps insertion order for every key and has no special keys; a plain object would reorder integer-like keys and lose `__proto__`.
     w.byte(8);
     const at = w.placeholder();
@@ -289,7 +306,7 @@ function result(response, exact) {
   const reader = new Reader(response, 1);
   const value = reader.value();
   // `exact` is false for a response read from the shared buffer, whose length is longer than the response.
-  if (exact && reader.pos !== response.length) throw new (CLASSES[1] || OaError)(1, 'trailing bytes in the response');
+  if (exact && reader.pos !== typedArrayLength.call(response)) throw new (CLASSES[1] || OaError)(1, 'trailing bytes in the response');
   return value;
 }
 
