@@ -937,7 +937,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -950,7 +950,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -965,7 +965,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "range"
    }
   },
   {
@@ -980,7 +980,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "range"
    }
   },
   {
@@ -995,7 +995,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1007,7 +1007,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1019,7 +1019,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1035,7 +1035,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1051,7 +1051,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1065,7 +1065,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1081,7 +1081,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1093,7 +1093,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1105,7 +1105,7 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
    }
   },
   {
@@ -1124,7 +1124,41 @@
     }
    ],
    "expect": {
-    "rejected": true
+    "rejected": "type"
+   }
+  },
+  {
+   "name": "add rejects too many arguments",
+   "op": "add",
+   "args": [
+    {
+     "i": "1"
+    },
+    {
+     "i": "2"
+    },
+    {
+     "i": "3"
+    }
+   ],
+   "expect": {
+    "rejected": "type"
+   }
+  },
+  {
+   "name": "echo rejects no arguments",
+   "op": "echo",
+   "args": [],
+   "expect": {
+    "rejected": "type"
+   }
+  },
+  {
+   "name": "sum rejects a missing argument",
+   "op": "sum_f64",
+   "args": [],
+   "expect": {
+    "rejected": "type"
    }
   }
  ]

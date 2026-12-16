@@ -23,6 +23,7 @@ function loadNative() {
 let backend;
 let rawCall;
 let exactCall;
+let viewCall;
 let readInt64;
 const native = loadNative();
 if (native !== undefined) {
@@ -39,12 +40,18 @@ if (native !== undefined) {
     const result = native.call(op, payload, out);
     return typeof result === 'number' ? out.slice(0, result) : new Uint8Array(result);
   };
+  // The generic codec needs the exact response length to refuse trailing bytes, so it gets a view of the shared buffer, not the whole of it.
+  viewCall = (op, payload) => {
+    const result = native.call(op, payload, out);
+    return typeof result === 'number' ? out.subarray(0, result) : new Uint8Array(result);
+  };
   readInt64 = (response, offset) => (response === out ? outView.getBigInt64(offset, true) : readInt64FromBytes(response, offset));
 } else {
   const wasm = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.join(__dirname, 'oa.wasm'))), {});
   backend = 'wasm';
   rawCall = wasmCaller(wasm.exports);
   exactCall = rawCall;
+  viewCall = rawCall;
   readInt64 = readInt64FromBytes;
 }
 
@@ -52,4 +59,8 @@ if (native !== undefined) {
 
 @@EXPORTS@@
 exports.backend = backend;
-exports.rawCall = exactCall;
+exports.rawCall = (op, payload) => {
+  // The native adapter would read the identifier modulo 2^32, so 2^32 would run operation 0.
+  if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
+  return exactCall(op, payload);
+};

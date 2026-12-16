@@ -49,6 +49,13 @@ class GeneratedCodeParses(unittest.TestCase):
     def test_parameters_named_like_a_generated_local(self):
         self.check(schema_with(operation("local", [("response", "i64"), ("frame", "i64")])))
 
+    def test_every_generated_javascript_function_checks_its_argument_count(self):
+        with tempfile.TemporaryDirectory() as work:
+            generate.generate(copy.deepcopy(BASE), work)
+            source = (Path(work) / "node" / "oa" / "index.js").read_text(encoding="utf-8")
+        for op in BASE["operations"]:
+            self.assertIn("arity(arguments.length, %d, '%s');" % (len(op["params"]), op["name"]), source)
+
     def test_every_result_and_parameter_type(self):
         types = ["i64", "f64", "string", "bytes", "any", "list<f64>", "list<list<string>>"]
         self.check(schema_with(*[operation("kind%d" % i, [("a", t)], result=t, op_id=100 + i) for i, t in enumerate(types)]))
@@ -85,6 +92,16 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
         for doc in ("ends */ early", 'has """ in it', "back\\slash", "two\nlines"):
             with self.subTest(doc=doc):
                 self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
+
+    def test_documentation_that_would_break_a_template(self):
+        for doc in ('ends with a quote"', 'says "ok"', "names a @@FUNCTIONS@@ placeholder"):
+            with self.subTest(doc=doc):
+                self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
+
+    def test_operation_identifiers_outside_the_range_every_adapter_reads(self):
+        for op_id in (-1, 2**31, 2**32, True, "3", 1.5):
+            with self.subTest(op_id=op_id):
+                self.rejected(schema_with(operation("outside", [("a", "i64")], op_id=op_id)))
 
     def test_duplicates(self):
         self.rejected(schema_with(operation("add", [("a", "i64")])))

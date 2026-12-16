@@ -90,15 +90,30 @@ def main():
             actual = {"ok": to_tagged(function(*[to_value(a) for a in case["args"]]))}
         except oa.OaError as error:
             actual = {"error": type(error).__name__}
-        except Exception:
-            # Any other exception means the facade refused the arguments before the call.
-            actual = {"rejected": True}
+        except TypeError:
+            actual = {"rejected": "type"}
+        except OverflowError:
+            actual = {"rejected": "range"}
         expected = case["expect"]
         if "ok" in expected:
             expected = {"ok": expand(expected["ok"])}
         if not same(expected, actual):
             failures += 1
             print("FAIL", case["name"], "expected", str(expected)[:120], "got", str(actual)[:120])
+    # A response with bytes after the value is refused, as the core's own decoder refuses a request with them.
+    try:
+        oa._result(b"\x00\x00extra")
+        failures += 1
+        print("FAIL a response with trailing bytes was accepted")
+    except oa.OaError:
+        pass
+    # The integer specialisation (decision 0004) frames its request without the generic codec; both paths must return the same value.
+    for a, b in ((0, 0), (2, 3), (-1, 1), (2**62, 2**62 - 1), (-(2**63), 0), (2**63 - 1, -(2**63 - 1))):
+        specialised = oa.add(a, b)
+        generic = oa._call(0, (("i64",), ("i64",)), (a, b))
+        if specialised != generic:
+            failures += 1
+            print("FAIL integer path and generic codec differ for", a, b, specialised, generic)
     print("python %d cases, %d failed" % (len(cases), failures))
     return 1 if failures else 0
 

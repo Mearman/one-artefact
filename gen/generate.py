@@ -99,7 +99,8 @@ def validate(schema):
             problems.append("%s %r is reserved by a language or by the generated facades" % (kind, name))
 
     def check_doc(kind, name, doc):
-        for bad in ('"""', "*/", "\\", "\n", "\r"):
+        # A double quote could end a docstring early (a doc ending in one makes four quotes), and a placeholder in a doc would be substituted again when the templates are filled.
+        for bad in ('"', "*/", "\\", "\n", "\r", "@@"):
             if bad in doc:
                 problems.append("the documentation of %s %r contains %r" % (kind, name, bad))
 
@@ -114,6 +115,10 @@ def validate(schema):
         problems.append("two errors share a code")
     if len({op["id"] for op in schema["operations"]}) != len(schema["operations"]):
         problems.append("two operations share an id")
+    for op in schema["operations"]:
+        # A signed 32-bit range, the narrowest an adapter reads: Python's `int` conversion and Node's unsigned 32-bit read would otherwise disagree about larger values.
+        if not isinstance(op["id"], int) or isinstance(op["id"], bool) or not 0 <= op["id"] < 2**31:
+            problems.append("operation %r has an id outside 0 to 2^31 - 1" % op["name"])
     for op in schema["operations"]:
         check_name("operation", op["name"])
         check_doc("operation", op["name"], op["doc"])
@@ -160,7 +165,7 @@ def js_integer_function(op, params, names):
         "const _frame_%(name)s_bytes = new Uint8Array(%(size)d);\n"
         "const _frame_%(name)s = new DataView(_frame_%(name)s_bytes.buffer);\n"
         "_frame_%(name)s_bytes[0] = 7;\n_frame_%(name)s.setUint32(1, %(count)d, true);\n%(tags)s\n\n"
-        "/** %(doc)s */\nfunction %(name)s(%(names)s) {\n%(sets)s\n"
+        "/** %(doc)s */\nfunction %(name)s(%(names)s) {\n  arity(arguments.length, %(count)d, '%(name)s');\n%(sets)s\n"
         "  const _response = rawCall(%(id)d, _frame_%(name)s_bytes);\n"
         "  if (_response[0] === 0) return readInt64(_response, 2);\n"
         "  return fail(_response);\n}\n"
@@ -219,7 +224,8 @@ def generate(schema, out_dir):
             js_functions.append(js_integer_function(op, params, names))
         else:
             js_functions.append(
-                "/** %s */\nfunction %s(%s) {\n  return call(%d, [%s], [%s]);\n}\n" % (op["doc"], op["name"], names, op["id"], names, types)
+                "/** %s */\nfunction %s(%s) {\n  arity(arguments.length, %d, '%s');\n  return call(%d, [%s], [%s]);\n}\n"
+                % (op["doc"], op["name"], names, len(params), op["name"], op["id"], names, types)
             )
         declarations.append("/** %s */" % op["doc"])
         declarations.append("export function %s(%s): %s;" % (op["name"], ", ".join("%s: %s" % (n, ts_annotation(t)) for n, t in params), ts_annotation(result)))

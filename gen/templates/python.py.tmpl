@@ -29,7 +29,17 @@ class OaError(Exception):
 _CLASSES = {@@CLASS_TABLE@@}
 
 
+def _utf8(text: str) -> bytes:
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise TypeError("string is not valid Unicode") from None
+
+
 def _put_len(out: bytearray, n: int) -> None:
+    # struct.pack rejects it too, but with an error that names no cause.
+    if n > 0xFFFFFFFF:
+        raise OverflowError("value too long for the wire format")
     out += struct.pack("<I", n)
 
 
@@ -52,7 +62,7 @@ def _enc(out: bytearray, value: Any, t: tuple) -> None:
     elif kind == "string":
         if not isinstance(value, str):
             raise TypeError("expected str")
-        raw = value.encode("utf-8")  # a lone surrogate raises, as in the other facades
+        raw = _utf8(value)
         out.append(5)
         _put_len(out, len(raw))
         out += raw
@@ -67,7 +77,7 @@ def _enc(out: bytearray, value: Any, t: tuple) -> None:
     elif kind == "list" and not isinstance(value, (list, tuple)):
         raise TypeError("expected a list")
     elif kind == "list" and t[1] == ("f64",):
-        # A list of floats travels packed, so a numeric array crosses with one copy instead of per-element framing.
+        # A list of floats travels packed, so a numeric array is written as one block instead of one tagged value per element.
         if not set(map(type, value)) <= {float}:
             raise TypeError("expected a list of floats")
         packed = array("d", value)
@@ -119,7 +129,7 @@ def _enc_any(out: bytearray, value: Any) -> None:
         for key, item in value.items():
             if not isinstance(key, str):
                 raise TypeError("map keys must be str")
-            raw = key.encode("utf-8")
+            raw = _utf8(key)
             _put_len(out, len(raw))
             out += raw
             _enc_any(out, item)
@@ -175,8 +185,16 @@ def _dec(data: bytes, pos: int) -> "tuple[Any, int]":
     raise ValueError("unknown tag")
 
 
+def _result(response: bytes) -> Any:
+    """Decodes the value after the status byte and rejects bytes left over, as the core's decoder does."""
+    value, end = _dec(response, 1)
+    if end != len(response):
+        raise _CLASSES.get(1, OaError)(1, "trailing bytes in the response")
+    return value
+
+
 def _fail(response: bytes) -> Any:
-    (code, message), _ = _dec(response, 1)
+    (code, message) = _result(response)
     raise _CLASSES.get(code, OaError)(code, message)
 
 
@@ -187,7 +205,7 @@ def _call(op: int, types: tuple, args: tuple) -> Any:
         _enc(out, value, t)
     response = _native_call(op, bytes(out))
     if response[0] == 0:
-        return _dec(response, 1)[0]
+        return _result(response)
     return _fail(response)
 
 
