@@ -1,7 +1,7 @@
 //! The wire codec. See `docs/wire-format.md` for the format.
 
 use crate::{Code, Error, Value};
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 const NULL: u8 = 0;
 const FALSE: u8 = 1;
@@ -206,7 +206,8 @@ impl<'a> Reader<'a> {
                 }
                 let mut entries = Vec::new();
                 // A map decodes into a Python dict and a JavaScript Map, which hold one entry per key, so a repeated key would be dropped silently by every facade while the core kept both; it is refused here instead.
-                let mut seen = HashSet::new();
+                // An ordered set and not a hash set: on wasm the standard library's hash keys are the same in every instance, so crafted keys could collide and make a hash set quadratic there while it stays linear natively.
+                let mut seen = BTreeSet::new();
                 for _ in 0..count {
                     let key = self.string()?;
                     if !seen.insert(key.clone()) {

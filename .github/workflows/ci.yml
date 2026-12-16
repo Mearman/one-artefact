@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: install Binaryen
-        run: npm install --global binaryen
+        run: npm install --global binaryen typescript
       - name: install browsers
         if: runner.os == 'Linux'
         run: |

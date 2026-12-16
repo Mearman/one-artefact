@@ -149,6 +149,14 @@ def main():
                 print("FAIL a facade call to %s made %d native calls, not one" % (name, len(calls)))
     finally:
         oa._native_call = real_call
+    # A container whose iteration disagrees with its length is encoded as what it yields, so the count and the items on the wire always agree.
+    class Disagrees(list):
+        def __iter__(self):
+            return iter([1, 2])
+
+    if oa.echo(Disagrees([0])) != [1, 2]:
+        failures += 1
+        print("FAIL a list whose iteration disagrees with its length was not encoded consistently")
     # A subclass of float (numpy's float64 is one) is accepted inside a list of floats as it is alone.
     class Subfloat(float):
         pass

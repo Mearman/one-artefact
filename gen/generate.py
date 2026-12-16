@@ -92,6 +92,10 @@ def facade_export_names():
     return names
 
 
+# Names that would break the TypeScript declarations if an error class took them: the predefined types, and the globals the declarations name in a parameter or result type.
+TS_TYPE_NAMES = set("any never number string boolean object symbol bigint undefined unknown void null ArrayBuffer ArrayBufferView Uint8Array Response Request URL Promise Map Array Error".split())
+
+
 def reserved_names():
     """Every name a schema identifier must avoid: the language's keywords and builtins and each top-level name the templates define, read from the templates so the list cannot drift."""
     templates = HERE / "templates"
@@ -127,6 +131,8 @@ def validate(schema):
     seen = set()
     for error in schema["errors"]:
         check_name("error", error["name"])
+        if error["name"] in TS_TYPE_NAMES:
+            problems.append("error %r would hide a type that the generated declarations use" % error["name"])
         check_doc("error", error["name"], error["doc"])
         if error["name"] in seen:
             problems.append("name %r is used twice" % error["name"])

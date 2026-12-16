@@ -40,6 +40,17 @@ class Writer {
     this.reserve(1);
     this.buffer[this.length++] = b;
   }
+  // Reserves four bytes for a count and returns where they are, to be filled by `patchU32` once the items are written.
+  placeholder() {
+    this.reserve(4);
+    const at = this.length;
+    this.length += 4;
+    return at;
+  }
+  patchU32(at, n) {
+    if (n > 0xffffffff) throw new RangeError('value too long for the wire format');
+    this.view.setUint32(at, n, true);
+  }
   u32(n) {
     // A DataView would store the value modulo 2^32, which would change a long value into a short one.
     if (n > 0xffffffff) throw new RangeError('value too long for the wire format');
@@ -146,8 +157,16 @@ function writeTyped(w, value, type, depth = 1) {
       if (type[1][0] === 'f64') return writeFloats(w, value);
       if (!Array.isArray(value)) throw new TypeError('expected array');
       w.byte(7);
-      w.u32(value.length);
-      for (const item of value) writeTyped(w, item, type[1], depth + 1);
+      {
+        // The count is the number of items written, so an array whose iteration disagrees with its length still produces a consistent frame.
+        const at = w.placeholder();
+        let count = 0;
+        for (const item of value) {
+          writeTyped(w, item, type[1], depth + 1);
+          count++;
+        }
+        w.patchU32(at, count);
+      }
       return undefined;
     default: throw new TypeError('unknown schema type');
   }
@@ -167,15 +186,22 @@ function writeAny(w, value, depth = 1) {
   if (value instanceof Uint8Array) return writeBytes(w, value);
   if (Array.isArray(value)) {
     w.byte(7);
-    w.u32(value.length);
-    for (const item of value) writeAny(w, item, depth + 1);
+    const at = w.placeholder();
+    let count = 0;
+    for (const item of value) {
+      writeAny(w, item, depth + 1);
+      count++;
+    }
+    w.patchU32(at, count);
     return undefined;
   }
   if (value instanceof Map) {
     // A Map keeps insertion order for every key and has no special keys; a plain object would reorder integer-like keys and lose `__proto__`.
     w.byte(8);
-    w.u32(value.size);
+    const at = w.placeholder();
+    let count = 0;
     for (const [key, item] of value) {
+      count++;
       if (typeof key !== 'string') throw new TypeError('map keys must be strings');
       if (LONE_SURROGATE.test(key)) throw new TypeError('string is not valid Unicode');
       const raw = encoder.encode(key);
@@ -183,6 +209,7 @@ function writeAny(w, value, depth = 1) {
       w.bytes(raw);
       writeAny(w, item, depth + 1);
     }
+    w.patchU32(at, count);
     return undefined;
   }
   throw new TypeError('unsupported value');

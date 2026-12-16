@@ -117,6 +117,18 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
         self.rejected(schema_with(operation("dup", [("a", "i64"), ("a", "i64")])))
 
 
+class ErrorNamesThatBreakDeclarations(unittest.TestCase):
+    def test_an_error_named_like_a_type_the_declarations_use_is_rejected(self):
+        for name in ("number", "string", "any", "never", "ArrayBufferView", "Uint8Array", "Response"):
+            with self.subTest(name=name):
+                schema = copy.deepcopy(BASE)
+                schema["errors"].append({"code": 9, "name": name, "doc": "Another."})
+                with tempfile.TemporaryDirectory() as work:
+                    with self.assertRaises(SystemExit):
+                        generate.generate(schema, work)
+                    self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
+
+
 class ErrorCodesAreIntegers(unittest.TestCase):
     def test_a_code_that_is_not_an_integer_is_rejected(self):
         for code in (4.5, True, -1, 2**31, "6", None):

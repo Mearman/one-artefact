@@ -36,6 +36,13 @@ def _utf8(text: str) -> bytes:
         raise TypeError("string is not valid Unicode") from None
 
 
+def _patch_len(out: bytearray, at: int, n: int) -> None:
+    # The count is written after the items, from how many were written, because a container whose iteration disagrees with its length would otherwise produce a count that does not match its items.
+    if n > 0xFFFFFFFF:
+        raise OverflowError("value too long for the wire format")
+    out[at : at + 4] = struct.pack("<I", n)
+
+
 def _put_len(out: bytearray, n: int) -> None:
     # struct.pack rejects it too, but with an error that names no cause.
     if n > 0xFFFFFFFF:
@@ -90,9 +97,13 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
         out += packed.tobytes()
     elif kind == "list":
         out.append(7)
-        _put_len(out, len(value))
+        at = len(out)
+        out += b"\0\0\0\0"
+        count = 0
         for item in value:
             _enc(out, item, t[1], depth + 1)
+            count += 1
+        _patch_len(out, at, count)
     else:
         raise TypeError("unknown schema type")
 
@@ -128,12 +139,18 @@ def _enc_any(out: bytearray, value: Any, depth: int = 1) -> None:
         _enc(out, value, ("bytes",))
     elif isinstance(value, (list, tuple)):
         out.append(7)
-        _put_len(out, len(value))
+        at = len(out)
+        out += b"\0\0\0\0"
+        count = 0
         for item in value:
             _enc_any(out, item, depth + 1)
+            count += 1
+        _patch_len(out, at, count)
     elif isinstance(value, dict):
         out.append(8)
-        _put_len(out, len(value))
+        at = len(out)
+        out += b"\0\0\0\0"
+        count = 0
         for key, item in value.items():
             if not isinstance(key, str):
                 raise TypeError("map keys must be str")
@@ -141,6 +158,8 @@ def _enc_any(out: bytearray, value: Any, depth: int = 1) -> None:
             _put_len(out, len(raw))
             out += raw
             _enc_any(out, item, depth + 1)
+            count += 1
+        _patch_len(out, at, count)
     else:
         raise TypeError("unsupported value")
 
