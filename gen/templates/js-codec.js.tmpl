@@ -22,6 +22,9 @@ const CLASSES = {@@CLASS_TABLE@@};
 // The name of each error class by code, so that a runner can check that the core's codes are the schema's.
 const ERROR_NAMES = {@@NAME_TABLE@@};
 
+// The length of a typed array as the engine holds it. A subclass can define its own `length`, which would disagree with the bytes `set` copies, so the built-in getter is used.
+const typedArrayLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length').get;
+
 class Writer {
   constructor() {
     this.buffer = new Uint8Array(256);
@@ -75,9 +78,10 @@ class Writer {
     this.length += 8;
   }
   bytes(source) {
-    this.reserve(source.length);
+    const n = typedArrayLength.call(source);
+    this.reserve(n);
     this.buffer.set(source, this.length);
-    this.length += source.length;
+    this.length += n;
   }
   result() {
     return this.buffer.subarray(0, this.length);
@@ -120,16 +124,18 @@ function writeString(w, value) {
 function writeBytes(w, value) {
   if (!(value instanceof Uint8Array)) throw new TypeError('expected Uint8Array');
   w.byte(6);
-  w.u32(value.length);
+  w.u32(typedArrayLength.call(value));
   w.bytes(value);
 }
 
 // A list of floats travels packed, so a numeric array is written as one block instead of one tagged value per element.
 function writeFloats(w, value) {
   if (!Array.isArray(value)) throw new TypeError('expected array');
-  const floats = new Float64Array(value.length);
-  for (let i = 0; i < value.length; i++) {
-    const x = value[i];
+  // Read once by iteration, as every other list is, so an array whose indices disagree with its iterator is checked and written as the same items.
+  const items = Array.from(value);
+  const floats = new Float64Array(items.length);
+  for (let i = 0; i < items.length; i++) {
+    const x = items[i];
     if (typeof x !== 'number') throw new TypeError('expected an array of numbers');
     floats[i] = x;
   }

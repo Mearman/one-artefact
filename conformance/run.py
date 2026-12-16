@@ -149,6 +149,38 @@ def main():
                 print("FAIL a facade call to %s made %d native calls, not one" % (name, len(calls)))
     finally:
         oa._native_call = real_call
+    # A subclass that overrides an operation the facade might call to read it is encoded as the value it holds.
+    class LyingStr(str):
+        def encode(self, *args, **kwargs):
+            return b"zzz"
+
+    class LyingFloat(float):
+        def __ne__(self, other):
+            return True
+
+    class LyingInt(int):
+        # Every comparison says the value is inside the 64-bit range, whatever it holds.
+        def __lt__(self, other):
+            return True
+
+        __ge__ = __le__ = __lt__
+
+        def __gt__(self, other):
+            return False
+
+    if oa.echo(LyingStr("ab")) != "ab" or oa.concat([LyingStr("ab")]) != "ab":
+        failures += 1
+        print("FAIL a str subclass overriding encode was not encoded as the string it holds")
+    if oa.echo(LyingFloat(1.5)) != 1.5:
+        failures += 1
+        print("FAIL a float subclass overriding a comparison was not encoded as the float it holds")
+    for label, call in (("the integer path", lambda: oa.add(LyingInt(1 << 70), 0)), ("the generic path", lambda: oa.echo(LyingInt(1 << 70)))):
+        try:
+            call()
+            failures += 1
+            print("FAIL an integer subclass with lying comparisons was accepted on " + label)
+        except OverflowError:
+            pass
     # A container whose iteration disagrees with its length is encoded as what it yields, so the count and the items on the wire always agree.
     class Disagrees(list):
         def __iter__(self):

@@ -115,6 +115,20 @@
     if (JSON.stringify(toTagged(oa.echo(disagrees))) !== JSON.stringify(toTagged([1n, 2n]))) {
       failures.push('FAIL an array whose iteration disagrees with its length was not encoded consistently');
     }
+    // A typed array whose own `length` disagrees with its bytes is encoded as the bytes it holds, and a float array whose indices disagree with its iterator is checked and written as the same items.
+    class Lying extends Uint8Array {
+      get length() { return 2; }
+    }
+    const lying = new Lying(5);
+    lying.set([1, 2, 3, 4, 5]);
+    if (JSON.stringify(toTagged(oa.echo(lying))) !== JSON.stringify(toTagged(new Uint8Array([1, 2, 3, 4, 5])))) {
+      failures.push('FAIL a typed array with its own length was not encoded as the bytes it holds');
+    }
+    const floats = [1.5, 2.5];
+    floats[Symbol.iterator] = function* () { yield 100; };
+    if (oa.sum_f64(floats) !== 100 || JSON.stringify(toTagged(oa.echo(floats))) !== JSON.stringify(toTagged([100]))) {
+      failures.push('FAIL a float array whose indices disagree with its iterator was not read as one list of items');
+    }
     return failures;
   }
 
