@@ -126,11 +126,24 @@
     }
     // A Map is read through its iteration and counted from the items written, as an array is.
     class LyingMap extends Map {
-      [Symbol.iterator]() { return [['x', 1n]][Symbol.iterator](); }
+      [Symbol.iterator]() { return [['x', 1n], ['y', 2n]][Symbol.iterator](); }
     }
     const lyingMap = new LyingMap([['a', 2n]]);
-    if (JSON.stringify(toTagged(oa.echo(lyingMap))) !== JSON.stringify(toTagged(new Map([['x', 1n]])))) {
+    if (JSON.stringify(toTagged(oa.echo(lyingMap))) !== JSON.stringify(toTagged(new Map([['x', 1n], ['y', 2n]])))) {
       failures.push('FAIL a Map whose iteration disagrees with its contents was not encoded consistently');
+    }
+    // A typed list is counted from the items written, and a typed byte parameter takes only a Uint8Array.
+    class LyingList extends Array {
+      get length() { return 1; }
+      set length(_) {}
+      [Symbol.iterator]() { return ['a', 'b', 'c'][Symbol.iterator](); }
+    }
+    const lyingList = new LyingList();
+    if (oa.concat(lyingList) !== 'abc') failures.push('FAIL a list whose iteration disagrees with its length was not encoded consistently');
+    for (const [label, view] of [['an Int8Array', new Int8Array(1)], ['a Uint8ClampedArray', new Uint8ClampedArray(1)]]) {
+      let refused = false;
+      try { oa.checksum(view); } catch (error) { refused = error instanceof TypeError; }
+      if (!refused) failures.push('FAIL ' + label + ' was accepted as bytes');
     }
     // A typed array whose own `length` disagrees with its bytes is encoded as the bytes it holds, and a float array whose indices disagree with its iterator is checked and written as the same items.
     class Lying extends Uint8Array {

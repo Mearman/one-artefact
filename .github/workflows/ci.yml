@@ -100,6 +100,7 @@ jobs:
           python conformance/decoder_parity.py dist
           python conformance/encoder_parity.py dist
           node conformance/integer_path_test.js dist/node/oa
+          python conformance/faulty_backend_test.py dist
 
   # The one status to require: it fails unless the gate on every operating system and every version pair passed. A required check on the jobs above alone would let a failing pair through.
   decision:

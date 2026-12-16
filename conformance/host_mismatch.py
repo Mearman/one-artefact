@@ -60,6 +60,11 @@ def raw_call_arguments(dist):
         "const frame = [7, 0, 0, 0, 0];"
         "const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;"
         "const expected = oa.rawCall(4, new Uint8Array(frame));"
+        # A raw result is a copy: the next call reuses the buffer the backend wrote into, and a result kept across it must not change.
+        "const kept = oa.rawCall(4, new Uint8Array([7, 1, 0, 0, 0, 5, 3, 0, 0, 0, 97, 98, 99]));"
+        "const keptCopy = Array.from(kept);"
+        "oa.rawCall(4, new Uint8Array([7, 1, 0, 0, 0, 5, 3, 0, 0, 0, 120, 121, 122]));"
+        "if (!same(kept, keptCopy)) throw new Error('a raw call result changed after a later call');"
         "for (const C of [Short, Long, Moving]) {"
         "  const got = oa.rawCall(4, new C(frame));"
         "  if (!same(got, expected)) throw new Error('rawCall read a subclass length for ' + C.name);"

@@ -1283,6 +1283,34 @@
    }
   },
   {
+   "name": "echo a map of one empty key and a null, the smallest entry",
+   "op": "echo",
+   "args": [
+    {
+     "m": [["", null]]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "m": [["", null]]
+    }
+   }
+  },
+  {
+   "name": "echo a map of two smallest entries",
+   "op": "echo",
+   "args": [
+    {
+     "m": [["", null], ["a", null]]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "m": [["", null], ["a", null]]
+    }
+   }
+  },
+  {
    "name": "concat of an empty packed list is the empty string",
    "raw": {
     "op": 2,

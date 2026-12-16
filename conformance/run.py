@@ -207,11 +207,32 @@ def main():
     # A dict is read through its iteration and counted from the items written, as a list is.
     class LyingDict(dict):
         def items(self):
-            return iter([("x", 1)])
+            return iter([("x", 1), ("y", 2)])
 
-    if oa.echo(LyingDict({"a": 2})) != {"x": 1}:
+    if oa.echo(LyingDict({"a": 2})) != {"x": 1, "y": 2}:
         failures += 1
         print("FAIL a dict whose iteration disagrees with its contents was not encoded consistently")
+    # A typed list is counted from the items written as well.
+    class LyingList(list):
+        def __iter__(self):
+            return iter(["a", "b", "c"])
+
+        def __len__(self):
+            return 1
+
+    if oa.concat(LyingList(["z"])) != "abc":
+        failures += 1
+        print("FAIL a list whose iteration disagrees with its length was not encoded consistently")
+    # A view with a stride is a byte string once copied contiguous, and a view of signed bytes is not one.
+    if oa.checksum(memoryview(b"abcd")[::2]) != oa.checksum(b"ac"):
+        failures += 1
+        print("FAIL a strided view of bytes was not read as the bytes it shows")
+    try:
+        oa.checksum(memoryview(b"ab").cast("b"))
+        failures += 1
+        print("FAIL a view of signed bytes was accepted as bytes")
+    except TypeError:
+        pass
     # Only a one-dimensional view of bytes is a byte string, as only a Uint8Array is in the JavaScript facades.
     from array import array as _array
 
