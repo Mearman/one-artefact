@@ -55,7 +55,7 @@ JS_RESERVED = set(
 # Globals the JavaScript templates use: a schema name that shadowed one would break the template.
 JS_GLOBALS = set(
     "Map Uint8Array DataView Float64Array Uint16Array ArrayBuffer BigInt Number Array Object Error TypeError RangeError TextEncoder TextDecoder Buffer "
-    "WebAssembly URL Response Request fetch process require module exports console Math JSON String Symbol Promise".split()
+    "WebAssembly URL Response Request Headers fetch process require module exports console Math JSON String Symbol Promise".split()
 )
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
@@ -198,8 +198,8 @@ def js_integer_function(op, params, names):
         "_fb_%(name)s[0] = 7;\n_fv_%(name)s.setUint32(1, %(count)d, true);\n%(tags)s\n\n"
         "/** %(doc)s */\nfunction %(name)s(%(names)s) {\n  arity(arguments.length, %(count)d, '%(name)s');\n%(sets)s\n"
         "  const _response = rawCall(%(id)d, _fb_%(name)s);\n"
-        "  if (_response[0] === 0) return _response[1] === 3 ? readInt64(_response, 2) : badResult();\n"
-        "  return fail(_response);\n}\n"
+        "  if (_response[0] === 0) return _response[1] === 3 && rawLength === 10 ? readInt64(_response, 2) : badResult();\n"
+        "  return fail(_response.subarray(0, rawLength), true);\n}\n"
     ) % {"name": op["name"], "size": size, "count": len(params), "tags": tags, "doc": op["doc"], "names": names, "sets": sets, "id": op["id"]}
 
 

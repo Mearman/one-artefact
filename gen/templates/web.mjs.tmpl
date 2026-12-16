@@ -6,6 +6,8 @@ let rawCall = () => {
   throw new Error('oa: call load() and wait for it before calling an operation');
 };
 let viewCall = rawCall;
+// The length of the response the last raw call produced, which the integer functions check.
+let rawLength = 0;
 const readInt64 = readInt64FromBytes;
 
 // Brand checks through the platform's own slots, which accept a value from another realm (an iframe, a worker's transferred object) where `instanceof` would not, and which an object cannot spoof.
@@ -65,14 +67,19 @@ async function load(source = new URL('./oa.wasm', import.meta.url)) {
     const response = supplied ? source : await fetch(source);
     const read = supplied ? viaPlatform : viaObject;
     if (!read.ok(response)) throw new Error('oa: fetching the wasm module failed with status ' + read.status(response));
-    // Streaming compilation needs the application/wasm media type; without it the bytes are compiled once they have all arrived.
+    // Streaming compilation needs the application/wasm media type and calls `then` on a Response it is given, so only a response that fetch returned is streamed; a supplied one is compiled from its bytes, read through the platform's own method.
     compiled =
-      read.contentType(response) === 'application/wasm'
+      !supplied && read.contentType(response) === 'application/wasm'
         ? await WebAssembly.compileStreaming(response)
         : await WebAssembly.compile(await read.bytes(response));
   }
-  rawCall = recoveringCaller(() => new WebAssembly.Instance(compiled, {}).exports);
-  viewCall = rawCall;
+  const wasmCall = recoveringCaller(() => new WebAssembly.Instance(compiled, {}).exports);
+  rawCall = (op, payload) => {
+    const response = wasmCall(op, payload);
+    rawLength = response.length;
+    return response;
+  };
+  viewCall = wasmCall;
 }
 
 const backend = 'wasm';

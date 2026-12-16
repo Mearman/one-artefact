@@ -82,6 +82,8 @@ fi
 
 # Byte-level parity and robustness: every backend answers one corpus of valid, malformed and mutated frames with identical bytes.
 sh conformance/parity.sh "$py" dist
+"$py" conformance/decoder_parity.py dist
+node conformance/integer_path_test.js dist/node/oa
 
 # The wasm adapter reads addresses above 2 GiB as unsigned, and a file in the wrong host or an unusable native file fails safely (requirement R9).
 node conformance/wasm_caller_test.js

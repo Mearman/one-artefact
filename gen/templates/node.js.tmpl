@@ -25,6 +25,8 @@ let rawCall;
 let exactCall;
 let viewCall;
 let readInt64;
+// The length of the response the last raw call produced: the native buffer is longer than the response, and the integer functions check the length they read.
+let rawLength = 0;
 const native = loadNative();
 if (native !== undefined) {
   backend = 'native';
@@ -34,7 +36,13 @@ if (native !== undefined) {
   // rawCall returns an array whose first bytes are the response and may be followed by stale bytes of an earlier one; exactCall returns a copy of exactly the response.
   rawCall = (op, payload) => {
     const result = native.call(op, payload, out);
-    return typeof result === 'number' ? out : new Uint8Array(result);
+    if (typeof result === 'number') {
+      rawLength = result;
+      return out;
+    }
+    const response = new Uint8Array(result);
+    rawLength = response.length;
+    return response;
   };
   exactCall = (op, payload) => {
     const result = native.call(op, payload, out);
@@ -49,9 +57,14 @@ if (native !== undefined) {
 } else {
   const wasmModule = new WebAssembly.Module(fs.readFileSync(path.join(__dirname, 'oa.wasm')));
   backend = 'wasm';
-  rawCall = recoveringCaller(() => new WebAssembly.Instance(wasmModule, {}).exports);
-  exactCall = rawCall;
-  viewCall = rawCall;
+  const wasmCall = recoveringCaller(() => new WebAssembly.Instance(wasmModule, {}).exports);
+  rawCall = (op, payload) => {
+    const response = wasmCall(op, payload);
+    rawLength = response.length;
+    return response;
+  };
+  exactCall = wasmCall;
+  viewCall = wasmCall;
   readInt64 = readInt64FromBytes;
 }
 
