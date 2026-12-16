@@ -92,7 +92,7 @@ def main():
     for case in cases:
         if "raw" in case:
             # A request sent as bytes: the error code in the response must be the code the schema gives the named error, which ties the core's codes to the schema.
-            response = oa._oa_native.call(case["raw"]["op"], bytes.fromhex(case["raw"]["hex"]))
+            response = oa._oa_native.call(case["raw"]["op"], bytes.fromhex(case["raw"]["hex"]) + bytes.fromhex(case["raw"].get("fill", "")) * case["raw"].get("count", 0))
             if "ok" in case["expect"]:
                 # A successful raw call is decoded with the facade's own decoder, which reaches wire forms no typed operation returns.
                 actual = {"ok": to_tagged(oa._result(response))} if response[:1] == b"\x00" else {"unexpected": response.hex()[:40]}

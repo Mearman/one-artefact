@@ -1267,6 +1267,72 @@
      "s": ""
     }
    }
+  },
+  {
+   "name": "echo a string that starts with a byte order mark",
+   "op": "echo",
+   "args": [
+    {
+     "s": "\ufeffx"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "s": "\ufeffx"
+    }
+   }
+  },
+  {
+   "name": "echo a map whose keys differ only by a byte order mark",
+   "op": "echo",
+   "args": [
+    {
+     "m": [
+      [
+       "\ufeffk",
+       {
+        "i": "1"
+       }
+      ],
+      [
+       "k",
+       {
+        "i": "2"
+       }
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "m": [
+      [
+       "\ufeffk",
+       {
+        "i": "1"
+       }
+      ],
+      [
+       "k",
+       {
+        "i": "2"
+       }
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "a list of more values than the request budget is Limit",
+   "raw": {
+    "op": 4,
+    "hex": "07010000000701004000",
+    "fill": "00",
+    "count": 4194305
+   },
+   "expect": {
+    "error": "Limit"
+   }
   }
  ]
 }
