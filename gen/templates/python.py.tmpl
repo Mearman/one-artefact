@@ -29,9 +29,10 @@ class OaError(Exception):
 _CLASSES = {@@CLASS_TABLE@@}
 
 
+# Values are read through the built-in types' own methods, never the argument's, because a subclass may override an operation (encode, a comparison) so that it disagrees with the value it holds, and what is checked must be what is written.
 def _utf8(text: str) -> bytes:
     try:
-        return text.encode("utf-8")
+        return str.encode(text, "utf-8")
     except UnicodeEncodeError:
         raise TypeError("string is not valid Unicode") from None
 
@@ -58,6 +59,7 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
     elif kind == "i64":
         if isinstance(value, bool) or not isinstance(value, int):
             raise TypeError("expected int")
+        value = int.__index__(value)
         if not -(1 << 63) <= value < (1 << 63):
             raise OverflowError("integer out of 64-bit range")
         out.append(3)
@@ -112,7 +114,7 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
 
 def _enc_float(out: bytearray, x: float) -> None:
     out.append(4)
-    if x != x:
+    if float.__ne__(x, x):
         out += struct.pack("<Q", _NAN_BITS)
     else:
         out += struct.pack("<d", x)
