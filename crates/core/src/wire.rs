@@ -11,6 +11,7 @@ const STR: u8 = 5;
 const BYTES: u8 = 6;
 const LIST: u8 = 7;
 const MAP: u8 = 8;
+const FLOATS: u8 = 9;
 
 /// The deepest nesting the decoder accepts, so that a hostile input cannot exhaust the stack.
 pub const MAX_DEPTH: usize = 64;
@@ -52,6 +53,13 @@ pub fn encode(value: &Value, out: &mut Vec<u8>) {
                 encode(item, out);
             }
         }
+        Value::Floats(values) => {
+            out.push(FLOATS);
+            put_len(values.len(), out);
+            for x in values {
+                out.extend_from_slice(&canonical_bits(*x).to_le_bytes());
+            }
+        }
         Value::Map(entries) => {
             out.push(MAP);
             put_len(entries.len(), out);
@@ -61,6 +69,15 @@ pub fn encode(value: &Value, out: &mut Vec<u8>) {
                 encode(item, out);
             }
         }
+    }
+}
+
+/// Every NaN is written as one canonical bit pattern so that backends agree byte for byte.
+fn canonical_bits(x: f64) -> u64 {
+    if x.is_nan() {
+        0x7ff8_0000_0000_0000
+    } else {
+        x.to_bits()
     }
 }
 
@@ -149,6 +166,20 @@ impl<'a> Reader<'a> {
                 }
                 Ok(Value::List(items))
             }
+            FLOATS => {
+                let count = self.u32()?;
+                // The declared count is checked against the remaining input before anything is allocated.
+                if count > (self.input.len() - self.pos) / 8 {
+                    return Err(malformed("float count exceeds input"));
+                }
+                let bytes = self.take(count * 8)?;
+                Ok(Value::Floats(
+                    bytes
+                        .chunks_exact(8)
+                        .map(|chunk| f64::from_bits(u64::from_le_bytes(chunk.try_into().unwrap())))
+                        .collect(),
+                ))
+            }
             MAP => {
                 let count = self.u32()?;
                 // Each entry takes at least five bytes (a key length and a tag).
@@ -186,6 +217,32 @@ mod tests {
         let mut out = Vec::new();
         encode(&value, &mut out);
         assert_eq!(decode(&out).unwrap(), value);
+    }
+
+    #[test]
+    fn packed_floats_round_trip_and_canonicalise_nan() {
+        let value = Value::Floats(vec![1.5, f64::from_bits(0x7ff8_0000_0000_0001), -0.0]);
+        let mut out = Vec::new();
+        encode(&value, &mut out);
+        assert_eq!(out.len(), 1 + 4 + 3 * 8);
+        let Value::Floats(back) = decode(&out).unwrap() else {
+            panic!("not floats")
+        };
+        assert_eq!(back[0], 1.5);
+        assert_eq!(back[1].to_bits(), 0x7ff8_0000_0000_0000);
+        assert!(back[2].is_sign_negative() && back[2] == 0.0);
+    }
+
+    #[test]
+    fn packed_floats_reject_a_count_beyond_the_input() {
+        let mut input = vec![FLOATS];
+        input.extend_from_slice(&2u32.to_le_bytes());
+        input.extend_from_slice(&[0; 8]);
+        assert_eq!(decode(&input).unwrap_err().code, Code::Malformed);
+        assert_eq!(
+            decode(&[FLOATS, 0xff, 0xff, 0xff, 0xff]).unwrap_err().code,
+            Code::Malformed
+        );
     }
 
     #[test]

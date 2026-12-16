@@ -20,7 +20,12 @@ let rawCall;
 const native = loadNative();
 if (native !== undefined) {
   backend = 'native';
-  rawCall = (op, payload) => native.call(op, payload);
+  // The native module writes the response into this caller-owned buffer, so a call allocates nothing. A longer response comes back as an ArrayBuffer.
+  const out = Buffer.alloc(65536);
+  rawCall = (op, payload) => {
+    const result = native.call(op, payload, out);
+    return typeof result === 'number' ? out : Buffer.from(result);
+  };
 } else {
   const bytes = fs.readFileSync(path.join(__dirname, 'oa.wasm'));
   const wasm = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
@@ -86,9 +91,20 @@ class Writer {
   }
 }
 
-function writeInt(w, value) {
+function checkInt(value) {
   if (typeof value !== 'bigint') throw new TypeError('expected bigint');
-  if (value < -(2n ** 63n) || value >= 2n ** 63n) throw new RangeError('integer out of 64-bit range');
+  if (BigInt.asIntN(64, value) !== value) throw new RangeError('integer out of 64-bit range');
+  return value;
+}
+
+const readInt64 = Buffer.prototype.readBigInt64LE !== undefined
+  ? (buffer, offset) => buffer.readBigInt64LE(offset)
+  : (buffer, offset) => new DataView(buffer.buffer, buffer.byteOffset, buffer.length).getBigInt64(offset, true);
+
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+function writeInt(w, value) {
+  checkInt(value);
   w.byte(3);
   w.view(8).setBigInt64(0, value, true);
 }
@@ -120,6 +136,25 @@ function writeBytes(w, value) {
   w.bytes(value);
 }
 
+// A list of floats travels packed, so a numeric array crosses with one copy instead of per-element framing.
+function writeFloats(w, value) {
+  if (!Array.isArray(value)) throw new TypeError('expected array');
+  const floats = new Float64Array(value.length);
+  for (let i = 0; i < value.length; i++) {
+    const x = value[i];
+    if (typeof x !== 'number') throw new TypeError('expected an array of numbers');
+    floats[i] = x;
+  }
+  w.byte(9);
+  w.u32(floats.length);
+  if (LITTLE_ENDIAN) {
+    w.bytes(new Uint8Array(floats.buffer));
+  } else {
+    const view = w.view(floats.length * 8);
+    for (let i = 0; i < floats.length; i++) view.setFloat64(i * 8, floats[i], true);
+  }
+}
+
 function writeTyped(w, value, type) {
   switch (type[0]) {
     case 'any': return writeAny(w, value);
@@ -128,6 +163,7 @@ function writeTyped(w, value, type) {
     case 'string': return writeString(w, value);
     case 'bytes': return writeBytes(w, value);
     case 'list':
+      if (type[1][0] === 'f64') return writeFloats(w, value);
       if (!Array.isArray(value)) throw new TypeError('expected array');
       w.byte(7);
       w.u32(value.length);
@@ -198,6 +234,14 @@ function read(buffer, state) {
       for (let i = 0; i < n; i++) items.push(read(buffer, state));
       return items;
     }
+    case 9: {
+      const n = view.getUint32(state.pos, true);
+      state.pos += 4;
+      const values = new Array(n);
+      for (let i = 0; i < n; i++) values[i] = view.getFloat64(state.pos + 8 * i, true);
+      state.pos += 8 * n;
+      return values;
+    }
     case 8: {
       const n = view.getUint32(state.pos, true);
       state.pos += 4;
@@ -215,16 +259,20 @@ function read(buffer, state) {
   }
 }
 
+function fail(response) {
+  const value = read(response, { pos: 1 });
+  const Class = CLASSES[Number(value[0])] || OaError;
+  throw new Class(Number(value[0]), value[1]);
+}
+
 function call(op, args, types) {
   const w = new Writer();
   w.byte(7);
   w.u32(args.length);
   for (let i = 0; i < args.length; i++) writeTyped(w, args[i], types[i]);
   const response = rawCall(op, w.result());
-  const value = read(response, { pos: 1 });
-  if (response[0] === 0) return value;
-  const Class = CLASSES[Number(value[0])] || OaError;
-  throw new Class(Number(value[0]), value[1]);
+  if (response[0] === 0) return read(response, { pos: 1 });
+  return fail(response);
 }
 
 @@FUNCTIONS@@
