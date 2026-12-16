@@ -17,14 +17,20 @@ function loadNative() {
 
 let backend;
 let rawCall;
+let exactCall;
 const native = loadNative();
 if (native !== undefined) {
   backend = 'native';
   // The native module writes the response into this caller-owned buffer, so a call allocates nothing. A longer response comes back as an ArrayBuffer.
   const out = Buffer.alloc(65536);
+  // rawCall returns a buffer whose first bytes are the response and may be followed by stale bytes of an earlier one; exactCall returns a copy of exactly the response.
   rawCall = (op, payload) => {
     const result = native.call(op, payload, out);
     return typeof result === 'number' ? out : Buffer.from(result);
+  };
+  exactCall = (op, payload) => {
+    const result = native.call(op, payload, out);
+    return typeof result === 'number' ? Buffer.from(out.subarray(0, result)) : Buffer.from(result);
   };
 } else {
   const bytes = fs.readFileSync(path.join(__dirname, 'oa.wasm'));
@@ -40,6 +46,7 @@ if (native !== undefined) {
     wasm.oa_free(outPtr, outLen);
     return response;
   };
+  exactCall = rawCall;
 }
 
 class OaError extends Error {
@@ -279,3 +286,4 @@ function call(op, args, types) {
 
 @@EXPORTS@@
 exports.backend = backend;
+exports.rawCall = exactCall;

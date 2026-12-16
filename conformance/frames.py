@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Byte-level parity and robustness check for the backends.
+
+Usage:
+  frames.py write <corpus file>           writes a deterministic corpus of request frames frames.py hash <package dir> <corpus>   answers every frame with the Python native module and prints a digest of the responses
+
+A frame is an operation identifier and request bytes. The corpus holds well-formed requests for every operation, requests with wrong argument shapes, and mutations of both (flipped bytes, truncation, appended bytes and pure noise). Every backend must answer every frame with a well-formed response and without crashing, and every backend must produce the same bytes, so the digests of all backends must be equal. conformance/frames.js prints the digest for the Node backends, and scripts/gate.sh compares them.
+"""
+import hashlib
+import struct
+import sys
+
+MASK = (1 << 64) - 1
+OPERATIONS = 8
+FRAMES = 6000
+
+
+class Rng:
+    """xorshift64*, so the corpus is identical on every platform and in every language that implements it."""
+
+    def __init__(self, seed):
+        self.state = seed
+
+    def next(self):
+        x = self.state
+        x ^= x >> 12
+        x ^= (x << 25) & MASK
+        x ^= x >> 27
+        self.state = x
+        return (x * 0x2545F4914F6CDD1D) & MASK
+
+    def below(self, n):
+        return self.next() % n
+
+
+EDGE_INTS = [0, 1, -1, 2, -2, (1 << 63) - 1, -(1 << 63), 1 << 53, (1 << 53) + 1]
+TEXT = ["", "a", "héllo", "こん", "\U0001f600", "a\u0000b"]
+
+
+def put_len(out, n):
+    out += struct.pack("<I", n)
+
+
+def encode(value, out):
+    kind = value[0]
+    if kind == "null":
+        out.append(0)
+    elif kind == "bool":
+        out.append(2 if value[1] else 1)
+    elif kind == "int":
+        out.append(3)
+        out += struct.pack("<q", value[1])
+    elif kind == "float":
+        out.append(4)
+        out += struct.pack("<Q", value[1])
+    elif kind == "str":
+        raw = value[1].encode("utf-8")
+        out.append(5)
+        put_len(out, len(raw))
+        out += raw
+    elif kind == "bytes":
+        out.append(6)
+        put_len(out, len(value[1]))
+        out += value[1]
+    elif kind == "list":
+        out.append(7)
+        put_len(out, len(value[1]))
+        for item in value[1]:
+            encode(item, out)
+    elif kind == "floats":
+        out.append(9)
+        put_len(out, len(value[1]))
+        for bits in value[1]:
+            out += struct.pack("<Q", bits)
+    else:
+        out.append(8)
+        put_len(out, len(value[1]))
+        for key, item in value[1]:
+            raw = key.encode("utf-8")
+            put_len(out, len(raw))
+            out += raw
+            encode(item, out)
+
+
+def random_value(rng, depth):
+    choices = 6 if depth >= 3 else 10
+    pick = rng.below(choices)
+    if pick == 0:
+        return ("null",)
+    if pick == 1:
+        return ("bool", rng.below(2) == 1)
+    if pick == 2:
+        n = EDGE_INTS[rng.below(len(EDGE_INTS))] if rng.below(2) else (rng.next() ^ (rng.next() << 17)) % (1 << 64) - (1 << 63)
+        return ("int", n)
+    if pick == 3:
+        return ("float", rng.next())
+    if pick == 4:
+        return ("str", TEXT[rng.below(len(TEXT))])
+    if pick == 5:
+        return ("bytes", bytes(rng.below(256) for _ in range(rng.below(40))))
+    if pick == 6:
+        return ("list", [random_value(rng, depth + 1) for _ in range(rng.below(5))])
+    if pick == 7:
+        return ("floats", [rng.next() for _ in range(rng.below(8))])
+    if pick == 8:
+        return ("map", [("k%d" % i, random_value(rng, depth + 1)) for i in range(rng.below(4))])
+    return ("list", [("int", EDGE_INTS[rng.below(len(EDGE_INTS))]) for _ in range(rng.below(4))])
+
+
+def request_for(rng, op):
+    """A request that usually has the argument shape the operation expects."""
+    ints = lambda: ("int", EDGE_INTS[rng.below(len(EDGE_INTS))])
+    if op in (0, 5) and rng.below(4):
+        args = [ints(), ints()]
+    elif op == 1 and rng.below(4):
+        args = [("floats", [rng.next() for _ in range(rng.below(20))])]
+    elif op == 2 and rng.below(4):
+        args = [("list", [("str", TEXT[rng.below(len(TEXT))]) for _ in range(rng.below(6))])]
+    elif op == 3 and rng.below(4):
+        args = [("bytes", bytes(rng.below(256) for _ in range(rng.below(100))))]
+    else:
+        args = [random_value(rng, 0) for _ in range(rng.below(4))]
+    out = bytearray()
+    encode(("list", args), out)
+    return bytes(out)
+
+
+def mutate(rng, data):
+    data = bytearray(data)
+    for _ in range(1 + rng.below(3)):
+        action = rng.below(5)
+        if action == 0 and data:
+            data[rng.below(len(data))] ^= 1 << rng.below(8)
+        elif action == 1 and data:
+            del data[rng.below(len(data)) :]
+        elif action == 2:
+            data += bytes(rng.below(256) for _ in range(1 + rng.below(8)))
+        elif action == 3 and data:
+            data[rng.below(len(data))] = rng.below(256)
+        else:
+            data = bytearray(rng.below(256) for _ in range(rng.below(32)))
+    return bytes(data)
+
+
+def corpus():
+    rng = Rng(0x9E3779B97F4A7C15)
+    frames = []
+    for _ in range(FRAMES):
+        op = rng.below(OPERATIONS)
+        request = request_for(rng, op)
+        if rng.below(3) == 0:
+            request = mutate(rng, request)
+        frames.append((op, request))
+    # Frames that random generation does not reach: nesting past the decoder's limit, and counts that exceed the input.
+    nested = bytes([7, 1, 0, 0, 0] * 200 + [0])
+    frames.append((4, nested))
+    frames.append((4, bytes([7, 1, 0, 0, 0, 7, 0xFF, 0xFF, 0xFF, 0xFF])))
+    frames.append((1, bytes([7, 1, 0, 0, 0, 9, 0xFF, 0xFF, 0xFF, 0x7F])))
+    return frames
+
+
+def write(path):
+    with open(path, "wb") as handle:
+        for op, request in corpus():
+            handle.write(struct.pack("<II", op, len(request)) + request)
+
+
+def read(path):
+    with open(path, "rb") as handle:
+        data = handle.read()
+    frames = []
+    pos = 0
+    while pos < len(data):
+        op, length = struct.unpack_from("<II", data, pos)
+        pos += 8
+        frames.append((op, data[pos : pos + length]))
+        pos += length
+    return frames
+
+
+def check_response(response):
+    """A response is a status byte and one value whose bytes are all consumed; status 1 carries an error code and message."""
+    if len(response) < 1 or response[0] not in (0, 1):
+        raise AssertionError("response does not start with a status byte")
+
+
+def digest(answer, frames):
+    hasher = hashlib.sha256()
+    for op, request in frames:
+        response = bytes(answer(op, request))
+        check_response(response)
+        hasher.update(struct.pack("<I", len(response)) + response)
+    return hasher.hexdigest()
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "write":
+        write(sys.argv[2])
+        return 0
+    if len(sys.argv) == 4 and sys.argv[1] == "hash":
+        sys.path.insert(0, sys.argv[2])
+        from oa import _oa_native
+
+        print(digest(_oa_native.call, read(sys.argv[3])))
+        return 0
+    raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

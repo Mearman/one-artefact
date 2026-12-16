@@ -55,4 +55,22 @@ cargo test --workspace
 node conformance/run.js dist/node/oa native
 OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm
 
+# Requirement R4: a new operation needs an edit to the schema and the core only.
+"$py" scripts/check_add_operation.py
+
+# Byte-level parity and robustness: every backend answers one corpus of valid, malformed and mutated frames with identical bytes.
+frames=$(mktemp)
+"$py" conformance/frames.py write "$frames"
+expected=$("$py" conformance/frames.py hash dist/python "$frames")
+for backend in native wasm; do
+  actual=$(OA_BACKEND=$backend node conformance/frames.js dist/node/oa "$backend" "$frames")
+  if [ "$actual" != "$expected" ]; then
+    rm -f "$frames"
+    note "gate: the $backend backend answered the frame corpus differently from the Python native module"
+    exit 1
+  fi
+done
+rm -f "$frames"
+printf 'gate: frame corpus digests match (%s)\n' "$expected"
+
 printf 'gate: ok (documents checked: %s)\n' "$(printf '%s\n' "$docs" | grep -c .)"

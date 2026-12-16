@@ -121,6 +121,8 @@ def generate(schema, out_dir):
     for e in errors:
         dts.append("export class %s extends OaError {}" % e["name"])
     dts.append("export const backend: 'native' | 'wasm';")
+    dts.append("/** Sends one encoded request and returns the encoded response, for tests and tools that speak the wire format directly. */")
+    dts.append("export function rawCall(op: number, request: Uint8Array): Uint8Array;")
     js_exports = ["OaError"] + [e["name"] for e in errors] + [op["name"] for op in operations] + ["backend"]
     for op in operations:
         params = [(p["name"], parse_type(p["type"])) for p in op["params"]]
