@@ -8,7 +8,7 @@ Requirements served: R2 (native speed), R5 (version reach), R6 (restricted hosts
 
 ## Evidence
 
-`bench/bench.js` run once per backend ([measurements](../measurements.md)): across every measured call the native backend costs no more than the wasm backend, within the run-to-run spread for an echo of one kilobyte and for summing a thousand floats, and by a growing factor for larger echoes (several times at 64 KiB and above). The generated `add` costs about 77 times its in-language baseline on native and about 160 on wasm.
+`bench/bench.js` run once per backend ([measurements](../measurements.md)): across every measured call the native backend costs no more than the wasm backend, within the run-to-run spread only for a 1 KiB echo. Wasm costs about twice native for a call that moves almost no data, about five times for a 64 KiB echo, two to four times for a 4 MiB echo and about two times for summing 1,000 or 100,000 floats. The generated `add` costs about 80 times its in-language baseline on native and about 165 on wasm.
 
 An earlier measurement had the order reversed for a call that moves almost no data, before the facade read integers through a reused scratch array and before the Node response buffer was caller-owned ([decision 0006](0006-let-the-caller-own-the-response-buffer.md)). Both costs were facade costs, not backend costs, and the decision was rechecked after removing them.
 

@@ -19,7 +19,7 @@ Each value is one tag byte followed by its payload.
 | 8 | map | `u32` count, then per entry a `u32` key length, the UTF-8 key and a value |
 | 9 | floats | `u32` count, then that many 8-byte floats with no tags |
 
-Tag 9 is the packed form of a list of floats. A facade uses it for a `list<f64>` parameter so that a numeric array crosses with one copy. A decoder returns it as a list of floats, so a packed list and a tagged list of floats mean the same thing.
+Tag 9 is the packed form of a list of floats. A facade uses it for a `list<f64>` parameter so that a numeric array is written as one block with no per-element framing. A decoder returns it as a list of floats, so a packed list and a tagged list of floats mean the same thing.
 
 A map keeps its entries in insertion order, which keeps encoding deterministic.
 
