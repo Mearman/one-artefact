@@ -8,9 +8,7 @@ Requirements served: R2 (native speed), R4 (no hand-written per-API glue), R10 (
 
 ## Evidence
 
-`bench/bench.py` and `bench/bench.js` print ratios to a baseline measured in the same process. Before the change, a Python facade call to `add` cost about 35 times an empty Python call, and the raw native call with a prebuilt frame cost about 4 times, so the generic codec was most of the cost (88 per cent of the facade call was outside the native call). After the change the facade call costs about 11 times and 60 per cent of it is outside the native call. The conformance suite passes on both facades before and after, so the specialised path returns identical results.
-
-Figures and method are in [measurements](../measurements.md); the earlier figures come from the commit before the change, with the same benchmark.
+`bench/bench.py` prints the facade `add` and the same operation through the generic codec as ratios to an empty Python call, and the raw native call with a prebuilt request ([measurements](../measurements.md)). The generic path costs a multiple of the specialised one, and most of the generic call is outside the native call, so the codec and not the boundary was the cost. The conformance suite and the frame corpus pass on every backend, so the specialised path returns the same bytes as the generic one.
 
 ## Rejected alternatives
 

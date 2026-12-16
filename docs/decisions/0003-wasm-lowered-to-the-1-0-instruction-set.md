@@ -8,7 +8,7 @@ Requirements served: R5 (version reach), R6 (restricted hosts), R10 (identical b
 
 ## Evidence
 
-- The first CI run of the compatibility matrix failed the wasm conformance run on Node 14 and 16 with `CompileError: ... expected table index 0, found 0`. The same raw module failed to compile on Node 10 with an invalid-opcode error, and on Node 14 with the table-index error. After lowering, the module compiled and passed all 44 conformance cases on Node 10, 14, 16, 18, 20, 22 and 24 in CI.
+- Without the lowering, the raw module fails to compile on Node 10 with an invalid-opcode error and on Node 14 with `CompileError: ... expected table index 0, found 0`. Reproduce it by building the wasm crate and loading the unlowered output (`cargo build --release --target wasm32-unknown-unknown -p oa-wasm`, then `new WebAssembly.Module` on the file) under those Node versions. With the lowering, the module compiles and passes every case in `conformance/cases.json` on Node 10 to 24 in the CI compatibility matrix.
 - The compiler's output uses bulk memory, sign extension and the reference-types encoding of `call_indirect`, all later than the original feature set. The lowering passes (`--llvm-memory-copy-fill-lowering`, `--signext-lowering`, `--llvm-nontrapping-fptoint-lowering`) replace the instructions, and `--mvp-features` makes the output encode against the original set (https://github.com/WebAssembly/binaryen, snapshot http://web.archive.org/web/20261204180501/https://github.com/WebAssembly/binaryen).
 - A module with no imports needs no glue in the host: the facade instantiates it with an empty import object.
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The single decision point for the repository. It exits 0 only when every check below passes, and CI runs this same script on every operating system. Checks are added here as the repository gains code; a check that cannot run on a platform fails loudly instead of being skipped.
+# The single decision point for the repository. It exits 0 only when every check below passes, and CI runs this same script on every operating system. A check that cannot run fails the gate instead of being skipped, with two named exceptions: the browser conformance step runs only where OA_BROWSERS names the engines (CI sets it on Linux and the gate fails there if it is unset), and the link-time experiment needs a POSIX C compiler, so it is reported as not run on Windows. The matrix of Python and Node versions is a separate CI job, which runs the conformance cases and the frame corpus against the files this script builds.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -20,8 +20,8 @@ if printf '%s\n' "$docs" | xargs grep -n -F -e "$spaced_double_hyphen" -e "$em_d
   fail=1
 fi
 
-# A public repository carries no local paths, account email addresses or machine identifiers.
-if printf '%s\n' "$docs" | xargs grep -n -E '/Users/|/home/[a-z]|@exadev\.io|\.local\b'; then
+# A public repository carries no local paths, email addresses or machine identifiers.
+if printf '%s\n' "$docs" | xargs grep -n -E '/Users/|/home/[a-z]|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}|\.local\b'; then
   note "gate: a private identifier appears in a document"
   fail=1
 fi
@@ -42,10 +42,19 @@ fi
 py=python3
 command -v python3 >/dev/null 2>&1 || py=python
 
+# CI runs the browser step on Linux: a missing OA_BROWSERS there would silently drop it.
+if [ -n "${CI:-}" ] && [ "${RUNNER_OS:-}" = "Linux" ] && [ -z "${OA_BROWSERS:-}" ]; then
+  note "gate: OA_BROWSERS is unset on a Linux CI runner"
+  exit 1
+fi
+
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 "$py" scripts/build.py
+
+# The facade generator rejects what would shadow the facades' own names, and every valid schema shape yields code that parses.
+"$py" gen/test_generate.py
 
 # The experiment behind decision 0001: a run-time-resolved module must load in both hosts.
 "$py" experiments/link_time.py
@@ -68,18 +77,10 @@ fi
 "$py" scripts/check_add_operation.py
 
 # Byte-level parity and robustness: every backend answers one corpus of valid, malformed and mutated frames with identical bytes.
-frames=$(mktemp)
-"$py" conformance/frames.py write "$frames"
-expected=$("$py" conformance/frames.py hash dist/python "$frames")
-for backend in native wasm; do
-  actual=$(OA_BACKEND=$backend node conformance/frames.js dist/node/oa "$backend" "$frames")
-  if [ "$actual" != "$expected" ]; then
-    rm -f "$frames"
-    note "gate: the $backend backend answered the frame corpus differently from the Python native module"
-    exit 1
-  fi
-done
-rm -f "$frames"
-printf 'gate: frame corpus digests match (%s)\n' "$expected"
+sh conformance/parity.sh "$py" dist
+
+# The wasm adapter reads addresses above 2 GiB as unsigned, and a file in the wrong host or an unusable native file fails safely (requirement R9).
+node conformance/wasm_caller_test.js
+"$py" conformance/host_mismatch.py dist
 
 printf 'gate: ok (documents checked: %s)\n' "$(printf '%s\n' "$docs" | grep -c .)"

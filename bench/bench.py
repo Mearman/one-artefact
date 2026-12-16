@@ -5,6 +5,7 @@ Usage: bench.py <directory containing the oa package>
 
 Every figure is a ratio of two timings taken in one process on one machine, so the absolute speed of the machine cancels. A ratio of 1 means the boundary adds nothing over its baseline. Each timing is the minimum of several repeats of a fixed number of calls.
 """
+import struct
 import sys
 import time
 
@@ -47,9 +48,14 @@ def main():
     # Payload cost: bytes crossing the boundary in both directions, against a plain copy of the same bytes.
     for size in (1 << 10, 1 << 16, 1 << 22):
         data = bytes(range(256)) * (size // 256)
-        copy = per_call(lambda: bytes(bytearray(data)), 200 if size < (1 << 20) else 20)
+        # One copy of the bytes, which is the least any call that returns them can do.
+        copy = per_call(lambda: bytearray(data), 200 if size < (1 << 20) else 20)
         echo = per_call(lambda: oa.echo(data), 200 if size < (1 << 20) else 20)
         report("echo %d bytes through the facade" % size, echo / copy, "copying the same bytes in Python")
+
+    # The design before the integer path was specialised: the same operation through the generic codec.
+    generic = per_call(lambda: oa._call(0, (("i64",), ("i64",)), (2, 3)), 50000)
+    report("add through the generic codec", generic / base, "empty Python function call")
 
     # A list of floats: boundary against summing in place.
     for count in (10, 1000, 100000):
@@ -57,6 +63,21 @@ def main():
         local = per_call(lambda: sum(values), max(5, 200000 // count))
         crossing = per_call(lambda: oa.sum_f64(values), max(5, 200000 // count))
         report("sum %d floats through the facade" % count, crossing / local, "sum() of the same list in Python")
+
+    # The design before floats were packed: one tagged value per element, framed per call and sent through the raw call.
+    def per_element(values):
+        out = bytearray([7, 1, 0, 0, 0, 7])
+        out += struct.pack("<I", len(values))
+        for x in values:
+            out.append(4)
+            out += struct.pack("<d", x)
+        return _oa_native.call(1, bytes(out))
+
+    for count in (10, 1000, 100000):
+        values = [float(i) for i in range(count)]
+        local = per_call(lambda: sum(values), max(5, 200000 // count))
+        tagged = per_call(lambda: per_element(values), max(5, 200000 // count))
+        report("sum %d floats framed per element" % count, tagged / local, "sum() of the same list in Python")
 
     # Where the facade's time goes: the generic codec against the native call itself.
     framed = bytes([7, 2, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0])

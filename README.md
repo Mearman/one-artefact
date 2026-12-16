@@ -11,7 +11,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 ## Prerequisites
 
 - Rust (stable, installed with [rustup](https://rustup.rs)) with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
-- Python 3.8 or later, and Node 10 or later, to run the built packages
+- Python 3.8 or later, and Node 10.4 or later (the first release with `BigInt`), to run the built packages
 - [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
 - A POSIX shell for `scripts/gate.sh` (Git Bash on Windows)
 

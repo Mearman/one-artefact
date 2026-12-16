@@ -13,43 +13,42 @@ python3 experiments/link_time.py
 
 ## Python
 
-The baseline for a call is an empty Python function call. The baseline for a payload is a plain copy of the same bytes, and for a float list it is `sum()` over the same list.
+The baseline for a call is an empty Python function call. The baseline for a payload is one copy of the same bytes, the least any call that returns them can do, and for a float list it is `sum()` over the same list.
 
 | Measurement | Ratio |
 | --- | --- |
-| raw native call, request prebuilt | 3.4 |
+| raw native call, request prebuilt | 3.5 |
 | generated facade, `add` | 9 |
-| share of a facade `add` spent outside the native call | 0.6 |
-| echo 1 KiB of bytes | 9 |
-| echo 64 KiB of bytes | 15 |
-| echo 4 MiB of bytes | 2.5 |
-| sum 10 floats | 11 |
-| sum 1,000 floats | 4 |
-| sum 100,000 floats | 3.8 |
+| the same `add` through the generic codec | 26 |
+| share of a facade `add` spent outside the native call | 0.65 |
+| echo 1 KiB of bytes | 19 |
+| echo 64 KiB of bytes | 32 |
+| echo 4 MiB of bytes | 60 to 70 |
+| sum 10, 1,000 and 100,000 floats through the facade | 14, 6.7 and 6.5 |
+| the same sums with one tagged value per element | 14 to 16, 22 and 22 |
 
-Before the integer path was specialised and floats were packed ([decision 0004](decisions/0004-generate-facades-and-specialise-the-integer-path.md), [decision 0005](decisions/0005-pack-lists-of-floats.md)), the facade `add` was 35, the share outside the native call 0.88, and summing 10, 1,000 and 100,000 floats was 48, 72 and 89.
+The "generic codec" and "one tagged value per element" rows are the designs that [decision 0004](decisions/0004-generate-facades-and-specialise-the-integer-path.md) and [decision 0005](decisions/0005-pack-lists-of-floats.md) replaced, kept in the benchmark so the comparison can be rerun.
 
-The echo ratios are higher for mid-sized payloads than for large ones because a payload crosses the boundary in several copies (into the request, into the core, into the response, back into a Python `bytes`), and a copy that fits in cache is cheap to the baseline too.
+An echo copies its payload several times (into the request, into the core, into the response, back into a Python `bytes`), against one copy in the baseline, so its ratio grows with the payload until memory bandwidth dominates.
 
 ## Node
 
-The baseline for a call is adding two `bigint` values in JavaScript. The baseline for a payload is copying the same bytes, and for a float list it is `reduce()` over the same array.
+The baseline for a call is adding two `bigint` values in JavaScript. The baseline for a payload is copying the same bytes, and for a float list it is a plain loop over the same array. Each timing runs in its own copy of the timing loop, so the order of measurements does not affect a ratio.
 
 | Measurement | Native | Wasm |
 | --- | --- | --- |
-| raw call returning a new Buffer, request prebuilt | 650 | not applicable |
-| raw call into a caller-owned buffer, request prebuilt | 84 | not applicable |
-| generated facade, `add` | 92 | 160 |
-| echo 1 KiB | 5 | 5 |
-| echo 64 KiB | 4.4 | 25 |
-| echo 4 MiB | 9 | 15 |
-| sum 10 floats | 240 | 370 |
-| sum 1,000 floats | 8.4 | 9 |
-| sum 100,000 floats | 0.36 | 0.66 |
+| raw call returning a new Buffer, request prebuilt | 730 | not applicable |
+| raw call into a caller-owned buffer, request prebuilt | 75 | not applicable |
+| generated facade, `add` | 77 | 160 |
+| echo 1 KiB | 5 to 11 | 5 to 10 |
+| echo 64 KiB | 5 | 23 to 26 |
+| echo 4 MiB | 10 | 41 |
+| sum 1,000 floats | 4.4 | 7.6 |
+| sum 100,000 floats | 3.0 | 6.0 |
 
-Before the response buffer was owned by the caller ([decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md)), the native facade `add` was about 890. Before a 64-bit integer was read through a reused scratch array, the wasm facade `add` was about 630.
+The two raw-call rows are the comparison behind [decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md). [Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: it costs no more than wasm in any row, within the spread for the 1 KiB echo.
 
-[Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: it costs no more than wasm for any measured call.
+A call that moves almost no data costs tens of times its baseline because the baseline is a few nanoseconds of in-engine arithmetic; a call across the boundary is a function call into native code with allocation and framing on both sides.
 
 ## Process boundary
 
@@ -57,7 +56,7 @@ Multiples of the in-process native call for the same request, with a worker that
 
 | Measurement | Ratio |
 | --- | --- |
-| round trip over a pipe to a long-lived worker | 35 |
+| round trip over a pipe to a long-lived worker | 35 to 45 |
 | spawn a process per call | 2,700 |
 
 ## Link time against run time

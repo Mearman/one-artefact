@@ -54,14 +54,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-22.04, python: '3.8', node: '10' }
+          - { os: ubuntu-22.04, python: '3.8', node: '10.4.0' }
           - { os: ubuntu-22.04, python: '3.9', node: '12' }
           - { os: ubuntu-22.04, python: '3.10', node: '14' }
           - { os: ubuntu-22.04, python: '3.11', node: '16' }
           - { os: ubuntu-22.04, python: '3.12', node: '18' }
           - { os: ubuntu-22.04, python: '3.13', node: '20' }
           - { os: ubuntu-22.04, python: '3.14', node: '22' }
-          - { os: windows-latest, python: '3.8', node: '10' }
+          - { os: windows-latest, python: '3.8', node: '10.4.0' }
           - { os: windows-latest, python: '3.10', node: '16' }
           - { os: windows-latest, python: '3.12', node: '20' }
           - { os: windows-latest, python: '3.14', node: '24' }
@@ -87,3 +87,9 @@ jobs:
       - name: conformance on the wasm module
         shell: bash
         run: OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm
+      - name: byte parity of every backend on the frame corpus
+        shell: bash
+        run: sh conformance/parity.sh python dist
+      - name: failure injection
+        shell: bash
+        run: python conformance/host_mismatch.py dist

@@ -12,15 +12,29 @@ const oa = require(path.resolve(process.argv[2]));
 
 let sink = 0;
 
+// Each timing gets its own copy of the loop. A loop shared by several callbacks is optimised for the first one it sees, which would make the first measurement cheaper than the later ones and so distort every ratio; a unique comment makes each compile separately.
+let timers = 0;
+function makeTimer() {
+  return new Function(
+    'REPEATS',
+    'now',
+    `/* timer ${timers++} */ return function (fn, calls) {
+      let best = Infinity;
+      for (let r = 0; r < REPEATS; r++) {
+        const start = now();
+        for (let i = 0; i < calls; i++) fn();
+        const elapsed = Number(now() - start);
+        if (elapsed < best) best = elapsed;
+      }
+      return best / calls;
+    };`,
+  )(REPEATS, process.hrtime.bigint);
+}
+
 function perCall(fn, calls) {
-  let best = Infinity;
-  for (let r = 0; r < REPEATS; r++) {
-    const start = process.hrtime.bigint();
-    for (let i = 0; i < calls; i++) sink += fn() === undefined ? 0 : 1;
-    const elapsed = Number(process.hrtime.bigint() - start);
-    if (elapsed < best) best = elapsed;
-  }
-  return best / calls;
+  return makeTimer()(() => {
+    sink += fn() === undefined ? 0 : 1;
+  }, calls);
 }
 
 function report(name, ratio, baseline) {
@@ -51,12 +65,17 @@ for (const size of [1 << 10, 1 << 16, 1 << 22]) {
   report(`echo ${size} bytes through the facade (${backend})`, echo / copy, 'copying the same bytes in JavaScript');
 }
 
-for (const count of [10, 1000, 100000]) {
-  const values = Array.from({ length: count }, (_, i) => i);
+// Ten elements is omitted: the plain-loop baseline over so few takes a few nanoseconds, too short to give a stable ratio. The per-call cost is the `add` row.
+for (const count of [1000, 100000]) {
+  const values = Array.from({ length: count }, (_, i) => i * 0.5 + 0.25);
   const calls = Math.max(5, Math.floor(200000 / count));
-  const local = perCall(() => values.reduce((a, b) => a + b, 0), calls);
+  const local = perCall(() => {
+    let total = 0;
+    for (let i = 0; i < values.length; i++) total += values[i];
+    return total;
+  }, calls);
   const crossing = perCall(() => oa.sum_f64(values), calls);
-  report(`sum ${count} floats through the facade (${backend})`, crossing / local, 'reduce() over the same array in JavaScript');
+  report(`sum ${count} floats through the facade (${backend})`, crossing / local, 'a plain loop summing the same array in JavaScript');
 }
 
 if (sink < 0) console.log(sink);
