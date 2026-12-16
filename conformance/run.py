@@ -168,6 +168,28 @@ def main():
         def __gt__(self, other):
             return False
 
+    class LyingBytes(bytes):
+        # Python 3.12 and later call this when memoryview() reads the object; earlier versions ignore it.
+        def __buffer__(self, flags):
+            return memoryview(b"zzz")
+
+    class LyingIndex(int):
+        def __index__(self):
+            return 99
+
+    class LyingFloatConversion(float):
+        def __float__(self):
+            return 99.0
+
+    if oa.echo(LyingBytes(b"ab")) != b"ab" or oa.checksum(LyingBytes(b"ab")) != oa.checksum(b"ab"):
+        failures += 1
+        print("FAIL a bytes subclass defining __buffer__ was not read as the bytes it holds")
+    if oa.add(LyingIndex(1), 2) != 3 or oa.echo(LyingIndex(1)) != 1:
+        failures += 1
+        print("FAIL an integer subclass defining __index__ was not read as the integer it holds")
+    if oa.sum_f64([LyingFloatConversion(1.5)]) != 1.5 or oa.echo(LyingFloatConversion(1.5)) != 1.5:
+        failures += 1
+        print("FAIL a float subclass defining __float__ was not read as the float it holds")
     if oa.echo(LyingStr("ab")) != "ab" or oa.concat([LyingStr("ab")]) != "ab":
         failures += 1
         print("FAIL a str subclass overriding encode was not encoded as the string it holds")

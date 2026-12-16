@@ -34,13 +34,15 @@ const backend = 'wasm';
 @@CODEC@@
 
 function exportedRawCall(op, payload) {
-  if (!(payload instanceof Uint8Array)) throw new TypeError('payload must be a Uint8Array');
+  if (!isUint8Array(payload)) throw new TypeError('payload must be a Uint8Array');
   if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
   return viewCall(op, payload);
 }
 
 function decodeResponse(response) {
-  return result(response, true);
+  if (!isUint8Array(response)) throw new TypeError('response must be a Uint8Array');
+  // A copy that is a plain Uint8Array, so a subclass's own `length`, `buffer` or `byteOffset` cannot change what is decoded.
+  return result(new Uint8Array(response), true);
 }
 
 export { @@EXPORT_NAMES@@, load, backend, decodeResponse, ERROR_NAMES as errorNames, exportedRawCall as rawCall };

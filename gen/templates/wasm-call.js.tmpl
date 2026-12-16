@@ -2,17 +2,19 @@
 function wasmCaller(exports) {
   return (op, payload) => {
     // A wasm i32 reaches JavaScript signed, so an address at or above 2 GiB would be negative; `>>> 0` reads it as unsigned.
-    const inPtr = exports.oa_alloc(payload.length) >>> 0;
+    // The length is read once, from the engine's own slot, because a subclass can redefine `length` and a changing value would allocate, copy and free different sizes.
+    const length = typedArrayLength.call(payload);
+    const inPtr = exports.oa_alloc(length) >>> 0;
     let outPtr = 0;
     let outLen = 0;
     try {
-      new Uint8Array(exports.memory.buffer, inPtr, payload.length).set(payload);
-      outPtr = exports.oa_call(op, inPtr, payload.length) >>> 0;
+      new Uint8Array(exports.memory.buffer, inPtr, length).set(payload);
+      outPtr = exports.oa_call(op, inPtr, length) >>> 0;
       outLen = exports.oa_result_len() >>> 0;
       return new Uint8Array(exports.memory.buffer, outPtr, outLen).slice();
     } finally {
       // A trap in the call (for instance memory exhausted in a 32-bit linear memory) skips the rest, so the request buffer is still released.
-      exports.oa_free(inPtr, payload.length);
+      exports.oa_free(inPtr, length);
       if (outLen > 0) exports.oa_free(outPtr, outLen);
     }
   };
