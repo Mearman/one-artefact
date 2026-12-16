@@ -117,5 +117,35 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
         self.rejected(schema_with(operation("dup", [("a", "i64"), ("a", "i64")])))
 
 
+class FacadeNestingLimit(unittest.TestCase):
+    """The facade refuses nesting at the depth the core does, counting the argument list as level 0, also for an `any` inside a typed list."""
+
+    def test_an_item_of_a_list_of_any_is_one_level_deeper_than_an_argument(self):
+        def nested(levels):
+            value = []
+            for _ in range(levels - 1):
+                value = [value]
+            return value
+
+        with tempfile.TemporaryDirectory() as work:
+            generate.generate(schema_with(operation("items", [("values", "list<any>")])), work)
+            # The facade imports its native module, which is not needed to encode, so a stand-in is enough.
+            (Path(work) / "python" / "oa" / "_oa_native.py").write_text("def call(op, payload, *rest):\n    raise AssertionError('not called')\n", encoding="utf-8")
+            sys.path.insert(0, str(Path(work) / "python"))
+            try:
+                import oa
+                limit = oa._CLASSES[5]
+                oa._enc(bytearray(), nested(64), ("any",))
+                with self.assertRaises(limit):
+                    oa._enc(bytearray(), nested(65), ("any",))
+                oa._enc(bytearray(), [nested(63)], ("list", ("any",)))
+                with self.assertRaises(limit):
+                    oa._enc(bytearray(), [nested(64)], ("list", ("any",)))
+            finally:
+                sys.path.remove(str(Path(work) / "python"))
+                for name in [name for name in sys.modules if name == "oa" or name.startswith("oa.")]:
+                    del sys.modules[name]
+
+
 if __name__ == "__main__":
     unittest.main()
