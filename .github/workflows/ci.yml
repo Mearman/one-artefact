@@ -94,6 +94,12 @@ jobs:
       - name: failure injection
         shell: bash
         run: python conformance/host_mismatch.py dist
+      - name: decoders and encoders agree on this version pair
+        shell: bash
+        run: |
+          python conformance/decoder_parity.py dist
+          python conformance/encoder_parity.py dist
+          node conformance/integer_path_test.js dist/node/oa
 
   # The one status to require: it fails unless the gate on every operating system and every version pair passed. A required check on the jobs above alone would let a failing pair through.
   decision:

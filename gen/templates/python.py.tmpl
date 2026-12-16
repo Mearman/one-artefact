@@ -80,13 +80,19 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
     elif kind == "bytes":
         if not issubclass(type(value), (bytes, bytearray, memoryview)):
             raise TypeError("expected bytes")
-        # A bytes or bytearray is read through its own type's slicing and not memoryview(), which since Python 3.12 calls a __buffer__ method a subclass can define; a memoryview cannot be subclassed, and its length is in bytes whatever its element type.
+        # A bytes or bytearray is read through its own type's slicing and not memoryview(), which since Python 3.12 calls a __buffer__ method a subclass can define; a memoryview cannot be subclassed.
         if issubclass(type(value), bytes):
             raw = bytes.__getitem__(value, slice(None))
         elif issubclass(type(value), bytearray):
             raw = value if type(value) is bytearray else bytearray.__getitem__(value, slice(None))
         else:
-            raw = memoryview(value).cast("B")
+            # Only a one-dimensional view of bytes, the same input the JavaScript facades accept as a Uint8Array, and a released one is a TypeError as it is there.
+            try:
+                if value.ndim != 1 or value.format not in ("B", "b", "c"):
+                    raise TypeError("expected bytes")
+                raw = value.cast("B")
+            except ValueError:
+                raise TypeError("expected bytes") from None
         out.append(6)
         _put_len(out, raw.nbytes if type(raw) is memoryview else len(raw))
         out += raw
