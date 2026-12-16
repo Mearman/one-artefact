@@ -28,6 +28,7 @@ struct Api {
     ) -> c_int,
     get_value_uint32: unsafe extern "C" fn(Env, Value, *mut u32) -> c_int,
     get_buffer_info: unsafe extern "C" fn(Env, Value, *mut *mut c_void, *mut usize) -> c_int,
+    is_typedarray: unsafe extern "C" fn(Env, Value, *mut bool) -> c_int,
     create_buffer_copy:
         unsafe extern "C" fn(Env, usize, *const c_void, *mut *mut c_void, *mut Value) -> c_int,
     create_uint32: unsafe extern "C" fn(Env, u32, *mut Value) -> c_int,
@@ -44,6 +45,7 @@ fn api() -> Option<&'static Api> {
             get_cb_info: resolve::function(c"napi_get_cb_info")?,
             get_value_uint32: resolve::function(c"napi_get_value_uint32")?,
             get_buffer_info: resolve::function(c"napi_get_buffer_info")?,
+            is_typedarray: resolve::function(c"napi_is_typedarray")?,
             create_buffer_copy: resolve::function(c"napi_create_buffer_copy")?,
             create_uint32: resolve::function(c"napi_create_uint32")?,
             create_arraybuffer: resolve::function(c"napi_create_arraybuffer")?,
@@ -57,6 +59,23 @@ fn api() -> Option<&'static Api> {
 const OK: c_int = 0;
 // NAPI_AUTO_LENGTH
 const AUTO_LENGTH: usize = usize::MAX;
+
+/// Reads the bytes behind a typed array or Buffer, and answers false for anything else.
+///
+/// Before Node 20.12 `napi_get_buffer_info` aborts the whole process on a value that is not a Buffer or typed array, so the type is checked first with `napi_is_typedarray`, which is available on every supported release and answers false for an object that only inherits from `Uint8Array` and for a proxy of one.
+unsafe fn buffer_info(
+    api: &Api,
+    env: Env,
+    value: Value,
+    data: &mut *mut c_void,
+    length: &mut usize,
+) -> bool {
+    let mut typed = false;
+    if (api.is_typedarray)(env, value, &mut typed) != OK || !typed {
+        return false;
+    }
+    (api.get_buffer_info)(env, value, data, length) == OK
+}
 
 unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
     let Some(api) = api() else { return null_mut() };
@@ -88,7 +107,7 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
     }
     let mut data: *mut c_void = null_mut();
     let mut length: usize = 0;
-    if (api.get_buffer_info)(env, argv[1], &mut data, &mut length) != OK {
+    if !buffer_info(api, env, argv[1], &mut data, &mut length) {
         return usage();
     }
     let input = if length == 0 {
@@ -99,7 +118,7 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
     // The optional output buffer is resolved before the operation runs, so a bad third argument never runs an operation whose result would then be discarded.
     let mut out_data: *mut c_void = null_mut();
     let mut out_length: usize = 0;
-    if argc == 3 && (api.get_buffer_info)(env, argv[2], &mut out_data, &mut out_length) != OK {
+    if argc == 3 && !buffer_info(api, env, argv[2], &mut out_data, &mut out_length) {
         return usage();
     }
     let response = oa_core::handle(op, input);
