@@ -1,6 +1,7 @@
 //! The wire codec. See `docs/wire-format.md` for the format.
 
 use crate::{Code, Error, Value};
+use std::collections::HashSet;
 
 const NULL: u8 = 0;
 const FALSE: u8 = 1;
@@ -204,8 +205,13 @@ impl<'a> Reader<'a> {
                     return Err(malformed("map count exceeds input"));
                 }
                 let mut entries = Vec::new();
+                // A map decodes into a Python dict and a JavaScript Map, which hold one entry per key, so a repeated key would be dropped silently by every facade while the core kept both; it is refused here instead.
+                let mut seen = HashSet::new();
                 for _ in 0..count {
                     let key = self.string()?;
+                    if !seen.insert(key.clone()) {
+                        return Err(malformed("duplicate map key"));
+                    }
                     let item = self.value(depth + 1)?;
                     entries.push((key, item));
                 }
@@ -297,6 +303,16 @@ mod tests {
         }
         input.push(NULL);
         assert_eq!(decode(&input).unwrap_err().code, Code::Limit);
+    }
+
+    #[test]
+    fn a_map_with_a_repeated_key_is_malformed() {
+        let mut input = vec![MAP, 2, 0, 0, 0];
+        for value in [1u8, 2u8] {
+            input.extend_from_slice(&[1, 0, 0, 0, b'a', INT]);
+            input.extend_from_slice(&(value as i64).to_le_bytes());
+        }
+        assert_eq!(decode(&input).unwrap_err().code, Code::Malformed);
     }
 
     #[test]

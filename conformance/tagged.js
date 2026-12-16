@@ -69,7 +69,13 @@
         const reply = oa.rawCall(testCase.raw.op, bytes);
         if ('ok' in testCase.expect) {
           // A successful raw call is decoded with the facade's own decoder, which reaches wire forms no typed operation returns.
-          const got = reply[0] === 0 ? { ok: toTagged(oa.decodeResponse(reply)) } : { unexpected: Array.from(reply.slice(0, 20)) };
+          // Decoded from a Buffer where there is one, which is then overwritten: a result that still pointed into it would change.
+          const source = typeof Buffer !== 'undefined' ? Buffer.from(reply) : reply;
+          const decoded = reply[0] === 0 ? oa.decodeResponse(source) : undefined;
+          const first = decoded === undefined ? { unexpected: Array.from(reply.slice(0, 20)) } : { ok: toTagged(decoded) };
+          source.fill(0);
+          const got = decoded === undefined ? first : { ok: toTagged(decoded) };
+          if (JSON.stringify(got) !== JSON.stringify(first)) failures.push('FAIL ' + testCase.name + ': the decoded result changed when its source buffer was overwritten');
           const want = { ok: toTagged(toValue(testCase.expect.ok)) };
           if (JSON.stringify(got) !== JSON.stringify(want)) failures.push('FAIL ' + testCase.name + ' got ' + JSON.stringify(got).slice(0, 120));
           continue;
