@@ -13,19 +13,19 @@ const readInt64 = readInt64FromBytes;
  * `source` is a URL or a Request for the module, a Response, or the module's bytes; it defaults to oa.wasm beside this file. A response that is not OK rejects with its status.
  */
 async function load(source = new URL('./oa.wasm', import.meta.url)) {
-  let instance;
+  let compiled;
   if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) {
-    ({ instance } = await WebAssembly.instantiate(source, {}));
+    ({ module: compiled } = await WebAssembly.instantiate(source, {}));
   } else {
     const response = source instanceof Response ? source : await fetch(source);
     if (!response.ok) throw new Error('oa: fetching the wasm module failed with status ' + response.status);
     // Streaming compilation needs the application/wasm media type; without it the bytes are compiled once they have all arrived.
-    ({ instance } =
+    ({ module: compiled } =
       response.headers.get('content-type') === 'application/wasm'
         ? await WebAssembly.instantiateStreaming(response, {})
         : await WebAssembly.instantiate(await response.arrayBuffer(), {}));
   }
-  rawCall = wasmCaller(instance.exports);
+  rawCall = recoveringCaller(() => new WebAssembly.Instance(compiled, {}).exports);
   viewCall = rawCall;
 }
 

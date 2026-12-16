@@ -105,7 +105,8 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
     let response = oa_core::handle(op, input);
     let mut result: Value = null_mut();
     if argc == 3 {
-        if response.len() <= out_length {
+        // The length goes back as a 32-bit number, so a response longer than that always takes the ArrayBuffer path.
+        if response.len() <= out_length && response.len() <= u32::MAX as usize {
             std::ptr::copy_nonoverlapping(response.as_ptr(), out_data as *mut u8, response.len());
             if (api.create_uint32)(env, response.len() as u32, &mut result) != OK {
                 return usage();

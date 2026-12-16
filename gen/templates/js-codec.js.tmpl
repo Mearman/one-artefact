@@ -151,7 +151,11 @@ function writeTyped(w, value, type) {
   }
 }
 
-function writeAny(w, value) {
+// The core refuses nesting deeper than this, counting the argument list as level 0; checking here keeps a deep value from overflowing the stack, which would raise a different error.
+const MAX_DEPTH = 64;
+
+function writeAny(w, value, depth = 1) {
+  if (depth > MAX_DEPTH) throw new (CLASSES[5] || OaError)(5, 'nesting deeper than ' + MAX_DEPTH + ' levels');
   if (value === null || value === undefined) return w.byte(0);
   if (value === true) return w.byte(2);
   if (value === false) return w.byte(1);
@@ -162,7 +166,7 @@ function writeAny(w, value) {
   if (Array.isArray(value)) {
     w.byte(7);
     w.u32(value.length);
-    for (const item of value) writeAny(w, item);
+    for (const item of value) writeAny(w, item, depth + 1);
     return undefined;
   }
   if (value instanceof Map) {
@@ -175,7 +179,7 @@ function writeAny(w, value) {
       const raw = encoder.encode(key);
       w.u32(raw.length);
       w.bytes(raw);
-      writeAny(w, item);
+      writeAny(w, item, depth + 1);
     }
     return undefined;
   }

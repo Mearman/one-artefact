@@ -18,6 +18,19 @@ function wasmCaller(exports) {
   };
 }
 
+// Wraps wasmCaller so that a trap leaves a fresh instance behind. A trap aborts the call without unwinding, so whatever the core had allocated stays in that instance's linear memory, which never shrinks; `instantiate` returns the exports of a new instance, and the call that trapped still throws.
+function recoveringCaller(instantiate) {
+  let caller = wasmCaller(instantiate());
+  return (op, payload) => {
+    try {
+      return caller(op, payload);
+    } catch (error) {
+      if (error instanceof WebAssembly.RuntimeError) caller = wasmCaller(instantiate());
+      throw error;
+    }
+  };
+}
+
 // Reads a little-endian signed 64-bit integer through one reused scratch array, because constructing a DataView over each response costs more than the read.
 const scratchBytes = new Uint8Array(8);
 const scratchView = new DataView(scratchBytes.buffer);

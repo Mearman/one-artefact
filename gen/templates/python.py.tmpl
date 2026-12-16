@@ -104,7 +104,13 @@ def _enc_float(out: bytearray, x: float) -> None:
         out += struct.pack("<d", x)
 
 
-def _enc_any(out: bytearray, value: Any) -> None:
+# The core refuses nesting deeper than this, counting the argument list as level 0; checking here keeps a deep value from reaching the interpreter's recursion limit, which would raise a different error.
+_MAX_DEPTH = 64
+
+
+def _enc_any(out: bytearray, value: Any, depth: int = 1) -> None:
+    if depth > _MAX_DEPTH:
+        raise _CLASSES.get(5, OaError)(5, "nesting deeper than %d levels" % _MAX_DEPTH)
     if value is None:
         out.append(0)
     elif value is True:
@@ -123,7 +129,7 @@ def _enc_any(out: bytearray, value: Any) -> None:
         out.append(7)
         _put_len(out, len(value))
         for item in value:
-            _enc_any(out, item)
+            _enc_any(out, item, depth + 1)
     elif isinstance(value, dict):
         out.append(8)
         _put_len(out, len(value))
@@ -133,7 +139,7 @@ def _enc_any(out: bytearray, value: Any) -> None:
             raw = _utf8(key)
             _put_len(out, len(raw))
             out += raw
-            _enc_any(out, item)
+            _enc_any(out, item, depth + 1)
     else:
         raise TypeError("unsupported value")
 

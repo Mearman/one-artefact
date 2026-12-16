@@ -80,8 +80,8 @@ def main():
         # The browser facade cannot be run here, but it must at least parse and export the new operation.
         web = copy / "dist" / "web" / "oa" / "index.mjs"
         run(["node", "--check", "--input-type=module"], copy, stdin_path=web)
-        if "negate" not in web.read_text(encoding="utf-8"):
-            raise SystemExit("check_add_operation: the browser facade does not contain the new operation")
+        # Importing the module tests the binding itself, which a search for the name in the text would not: the function could be defined and left out of the export list.
+        run(["node", "--input-type=module", "-e", "const m = await import(process.argv[1]); if (typeof m.negate !== 'function') throw new Error('negate is not exported')", web.as_uri()], copy)
         print("check_add_operation: the new operation answers from Python native and from Node native and wasm, and the browser facade exports it")
     return 0
 

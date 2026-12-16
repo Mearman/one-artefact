@@ -73,10 +73,17 @@ fn sum_f64(args: Vec<Value>) -> Result<Value, Error> {
     }
 }
 
+/// The items of a list value. A packed list of floats is the same list as a tagged one, so every operation that takes a list accepts both.
+fn list_items(value: Value) -> Result<Vec<Value>, Error> {
+    match value {
+        Value::List(items) => Ok(items),
+        Value::Floats(values) => Ok(values.into_iter().map(Value::Float).collect()),
+        _ => Err(bad("expected a list")),
+    }
+}
+
 fn concat(args: Vec<Value>) -> Result<Value, Error> {
-    let Value::List(items) = one(args)? else {
-        return Err(bad("expected a list"));
-    };
+    let items = list_items(one(args)?)?;
     let mut joined = String::new();
     for item in items {
         let Value::Str(s) = item else {
