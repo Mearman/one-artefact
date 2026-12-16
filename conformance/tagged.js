@@ -58,8 +58,11 @@
       try {
         actual = { ok: toTagged(oa[testCase.op].apply(null, testCase.args.map(toValue))) };
       } catch (error) {
-        // Any error that is not the core's means the facade refused the arguments before the call.
-        actual = error instanceof oa.OaError ? { error: error.name } : { rejected: true };
+        // Only the two refusals a facade makes before the call count as a rejection; any other error is a defect and fails the run.
+        if (error instanceof oa.OaError) actual = { error: error.name };
+        else if (error instanceof TypeError) actual = { rejected: 'type' };
+        else if (error instanceof RangeError) actual = { rejected: 'range' };
+        else throw error;
       }
       const expected = 'ok' in testCase.expect ? { ok: toTagged(toValue(testCase.expect.ok)) } : testCase.expect;
       if (JSON.stringify(expected) !== JSON.stringify(actual)) {

@@ -5,6 +5,7 @@
 let rawCall = () => {
   throw new Error('oa: call load() and wait for it before calling an operation');
 };
+let viewCall = rawCall;
 const readInt64 = readInt64FromBytes;
 
 /**
@@ -25,6 +26,7 @@ async function load(source = new URL('./oa.wasm', import.meta.url)) {
         : await WebAssembly.instantiate(await response.arrayBuffer(), {}));
   }
   rawCall = wasmCaller(instance.exports);
+  viewCall = rawCall;
 }
 
 const backend = 'wasm';

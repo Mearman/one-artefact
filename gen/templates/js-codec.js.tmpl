@@ -1,5 +1,6 @@
 // The codec and the generated functions, shared by every JavaScript facade. The adapter that includes this text provides:
 //   rawCall(op, payload)          sends one request and returns a Uint8Array whose first bytes are the response
+//   viewCall(op, payload)         the same, as a Uint8Array holding exactly the response
 //   readInt64(response, offset)   reads a little-endian signed 64-bit integer as a bigint
 //   TextEncoder and TextDecoder   in scope
 // A wire map is a JavaScript Map, in both directions.
@@ -37,6 +38,8 @@ class Writer {
     this.buffer[this.length++] = b;
   }
   u32(n) {
+    // A DataView would store the value modulo 2^32, which would change a long value into a short one.
+    if (n > 0xffffffff) throw new RangeError('value too long for the wire format');
     this.reserve(4);
     this.view.setUint32(this.length, n, true);
     this.length += 4;
@@ -106,7 +109,7 @@ function writeBytes(w, value) {
   w.bytes(value);
 }
 
-// A list of floats travels packed, so a numeric array crosses with one copy instead of per-element framing.
+// A list of floats travels packed, so a numeric array is written as one block instead of one tagged value per element.
 function writeFloats(w, value) {
   if (!Array.isArray(value)) throw new TypeError('expected array');
   const floats = new Float64Array(value.length);
@@ -238,8 +241,22 @@ class Reader {
   }
 }
 
-function fail(response) {
-  const value = new Reader(response, 1).value();
+// Decodes the value after the status byte and rejects bytes left over, as the core's decoder does.
+function result(response, exact) {
+  const reader = new Reader(response, 1);
+  const value = reader.value();
+  // `exact` is false for a response read from the shared buffer, whose length is longer than the response.
+  if (exact && reader.pos !== response.length) throw new (CLASSES[1] || OaError)(1, 'trailing bytes in the response');
+  return value;
+}
+
+// A call with the wrong number of arguments is a TypeError, as it is in Python; without the check a missing argument would be encoded as null.
+function arity(given, expected, name) {
+  if (given !== expected) throw new TypeError(name + ' takes ' + expected + ' arguments but ' + given + ' were given');
+}
+
+function fail(response, exact) {
+  const value = result(response, exact);
   const Class = CLASSES[Number(value[0])] || OaError;
   throw new Class(Number(value[0]), value[1]);
 }
@@ -249,9 +266,9 @@ function call(op, args, types) {
   w.byte(7);
   w.u32(args.length);
   for (let i = 0; i < args.length; i++) writeTyped(w, args[i], types[i]);
-  const response = rawCall(op, w.result());
-  if (response[0] === 0) return new Reader(response, 1).value();
-  return fail(response);
+  const response = viewCall(op, w.result());
+  if (response[0] === 0) return result(response, true);
+  return fail(response, true);
 }
 
 @@FUNCTIONS@@
