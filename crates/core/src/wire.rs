@@ -96,7 +96,11 @@ fn put_len(len: usize, out: &mut Vec<u8>) -> Result<(), Error> {
 
 /// Decodes exactly one value and rejects trailing bytes.
 pub fn decode(input: &[u8]) -> Result<Value, Error> {
-    let mut reader = Reader { input, pos: 0, values: 0 };
+    let mut reader = Reader {
+        input,
+        pos: 0,
+        values: 0,
+    };
     let value = reader.value(0)?;
     if reader.pos != input.len() {
         return Err(malformed("trailing bytes"));
