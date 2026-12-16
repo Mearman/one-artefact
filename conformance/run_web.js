@@ -21,9 +21,21 @@ const PAGE = `<!doctype html>
 <script type="module">
   import * as oa from '/oa/index.mjs';
   try {
-    await oa.load('/oa/oa.wasm');
+    // The documented consumer call: no argument, so the module is found beside the script.
+    await oa.load();
     const cases = (await (await fetch('/conformance/cases.json')).json()).cases;
-    window.__result = { backend: oa.backend, count: cases.length, failures: window.Tagged.run(oa, cases) };
+    const failures = window.Tagged.run(oa, cases);
+    // The other ways to supply the module, each in a fresh instance of the facade: the bytes, and a response served without the wasm media type (which cannot be compiled while streaming).
+    const sources = {
+      bytes: async () => (await fetch('/oa/oa.wasm')).arrayBuffer(),
+      'plain response': async () => fetch('/oa/oa.wasm?type=plain'),
+    };
+    for (const [label, source] of Object.entries(sources)) {
+      const other = await import('/oa/index.mjs?' + label.replace(' ', '-'));
+      await other.load(await source());
+      if (other.add(2n, 3n) !== 5n) failures.push('FAIL load from ' + label + ': add(2, 3) was not 5');
+    }
+    window.__result = { backend: oa.backend, count: cases.length, failures };
   } catch (error) {
     window.__result = { error: String(error && error.stack || error) };
   }
@@ -47,7 +59,8 @@ function serve() {
       response.end();
       return;
     }
-    response.setHeader('content-type', TYPES[path.extname(file)] || 'application/octet-stream');
+    const plain = request.url.includes('type=plain');
+    response.setHeader('content-type', plain ? 'application/octet-stream' : TYPES[path.extname(file)] || 'application/octet-stream');
     response.end(fs.readFileSync(file));
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));

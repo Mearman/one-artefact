@@ -93,3 +93,15 @@ jobs:
       - name: failure injection
         shell: bash
         run: python conformance/host_mismatch.py dist
+
+  # The one status to require: it fails unless the gate on every operating system and every version pair passed. A required check on the jobs above alone would let a failing pair through.
+  decision:
+    name: decision
+    if: always()
+    needs: [gate, compatibility]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: every job passed
+        run: |
+          test "${{ needs.gate.result }}" = success
+          test "${{ needs.compatibility.result }}" = success
