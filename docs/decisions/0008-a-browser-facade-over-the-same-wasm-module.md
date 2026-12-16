@@ -2,7 +2,7 @@
 
 ## Decision
 
-The generator emits a third facade, an ES module for browsers, from the same codec as the Node facade. It instantiates the same lowered wasm module, which has no imports. The caller awaits `load()` once, then calls the same typed functions. No bundler, polyfill or runtime package is needed. This is the one place requirement R3 has an exception: the consumer writes `await load()`, because fetching and compiling the module is asynchronous in a browser. A top-level `await` in a module script is the whole of it.
+The generator emits a third facade, an ES module for browsers, from the same codec as the Node facade. It instantiates the same lowered wasm module, which has no imports. The caller awaits `load()` once, then calls the same typed functions. No bundler, polyfill or runtime package is needed. This is the one place requirement R3 has an exception: the consumer writes `await load()`, because fetching the module is asynchronous in a browser. A top-level `await` in a module script is the whole of it.
 
 Requirements served: R6 (browsers and restricted hosts), R4 (no hand-written per-API glue), R10 (identical behaviour).
 

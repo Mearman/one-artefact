@@ -79,7 +79,7 @@ def main():
         tagged = per_call(lambda: per_element(values), max(5, 200000 // count))
         report("sum %d floats framed per element" % count, tagged / local, "sum() of the same list in Python")
 
-    # Where the facade's time goes: the generic codec against the native call itself.
+    # Where the specialised facade's time goes: the facade `add` against the raw native call it wraps.
     framed = bytes([7, 2, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0])
     native = per_call(lambda: _oa_native.call(0, framed), 200000)
     facade = per_call(lambda: oa.add(2, 3), 50000)
