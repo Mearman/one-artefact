@@ -7,6 +7,7 @@ python3 scripts/build.py
 python3 bench/bench.py dist/python
 OA_BACKEND=native node bench/bench.js dist/node/oa
 OA_BACKEND=wasm node bench/bench.js dist/node/oa
+node bench/compare_backends.js dist/node/oa
 python3 bench/process_boundary.py dist/python
 python3 experiments/link_time.py
 ```
@@ -29,7 +30,7 @@ The baseline for a call is an empty Python function call. The baseline for a pay
 
 The "generic codec" and "one tagged value per element" rows are the designs that [decision 0004](decisions/0004-generate-facades-and-specialise-the-integer-path.md) and [decision 0005](decisions/0005-pack-lists-of-floats.md) replaced, kept in the benchmark so the comparison can be rerun.
 
-An echo copies its payload several times (into the request, into the core, into the response, back into a Python `bytes`), against one copy in the baseline, so its ratio grows with the payload until memory bandwidth dominates.
+An echo copies its payload several times (into the request, into the core, into the response, back into a Python `bytes`), against one copy in the baseline. The ratio at large payloads depends on the host's allocator and memory system and did not follow the copy count alone, so the table is an observation and no cause is claimed for its shape.
 
 ## Node
 
@@ -46,7 +47,22 @@ The baseline for a call is adding two `bigint` values in JavaScript, with operan
 | sum 1,000 floats | 3.8 to 6.7 | 5 to 9 |
 | sum 100,000 floats | 2.7 to 2.9 | 6 to 8 |
 
-The two raw-call rows are the comparison behind [decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md). [Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: it costs less than wasm in every row except the 1 KiB echo, where wasm is as cheap or cheaper.
+The two backends are compared against each other in the next section and not by dividing these columns, because each column is a ratio to a baseline measured in its own process.
+
+### Native against wasm, in one process
+
+`bench/compare_backends.js` loads both backends side by side and times each pair of calls back to back, so a figure is the cost on wasm divided by the cost on native for the same call. It is the median over nine rounds of the ratio within a round; the range is the spread between rounds.
+
+| Call | Wasm cost over native cost | Range between rounds |
+| --- | --- | --- |
+| generated facade, `add` | 1.7 to 1.9 | 1.2 to 3.0 |
+| echo 1 KiB | 1.5 to 1.7 | 0.6 to 4.9 |
+| echo 64 KiB | 4.1 to 4.8 | 1.1 to 7.0 |
+| echo 4 MiB | 3.6 to 3.9 | 2.7 to 5.5 |
+| sum 1,000 floats | 1.4 | 0.8 to 2.0 |
+| sum 100,000 floats | 1.9 to 2.1 | 0.7 to 4.2 |
+
+For a raw call, returning a new Buffer costs about six times as much as writing into a caller-owned buffer (5.8 and 6.8 in two runs, individual rounds 5.2 to 9.9). That is the comparison behind [decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md). [Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: wasm costs more than native in the median of every row, and for the 1 KiB echo and the sum over 1,000 floats some rounds put them level.
 
 A call that moves almost no data costs tens of times its baseline because a call across the boundary is a function call into native code with allocation and framing on both sides, against a function call that returns its argument.
 
