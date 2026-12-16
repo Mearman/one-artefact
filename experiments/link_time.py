@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares referencing host functions at link time with resolving them at run time.
 
-Usage: link_time.py Builds experiments/probe.c twice, once with the host functions as ordinary undefined symbols and once with every host function looked up by name when it is first needed, and imports each build from Python and from Node. It prints one line per build and host, and exits 1 unless each outcome is the documented one: both hosts load the run-time-resolved build, and the link-time build loads in Node but not in Python. It needs a POSIX C compiler and is not run on Windows.
+Usage: link_time.py Builds experiments/probe.c twice, once with the host functions as ordinary undefined symbols and once with every host function looked up by name when it is first needed, and imports each build from Python and from Node. It prints one line per build and host, and exits 1 unless each outcome is the documented one: both hosts load the run-time-resolved build and the build with weak references, and the link-time build loads in Node but not in Python. It needs a POSIX C compiler and is not run on Windows.
 """
 import shutil
 import subprocess
@@ -40,7 +40,7 @@ def main():
     failures = 0
     with tempfile.TemporaryDirectory() as work:
         directory = Path(work)
-        for variant, extra in (("link time", ["-DDIRECT"]), ("run time", [])):
+        for variant, extra in (("link time", ["-DDIRECT"]), ("weak link", ["-DDIRECT", "-DWEAK"]), ("run time", [])):
             python_dir = directory / ("py-" + variant.replace(" ", "-"))
             python_dir.mkdir()
             shared = build(compiler, python_dir, "probe.so", extra)
@@ -51,9 +51,9 @@ def main():
             for host, result in (("python", python), ("node", node)):
                 outcome = "ok" if result.returncode == 0 else "FAILED: " + last_line(result.stderr)
                 print("%-9s resolved at %-9s %s" % (host, variant, outcome))
-                # The documented outcome (decision 0001): resolved at run time, both hosts load it. Resolved at link time, Python refuses a file that names the other host's functions and Node does not. A change in either direction means the decision's evidence has changed.
+                # The documented outcome (decision 0001): resolved at run time, or through weak references, both hosts load it. Resolved at link time, Python refuses a file that names the other host's functions and Node does not. A change in either direction means the decision's evidence has changed.
                 loads = result.returncode == 0
-                expected = variant == "run time" or host == "node"
+                expected = variant != "link time" or host == "node"
                 if loads != expected:
                     print("link_time: unexpected outcome for %s resolved at %s" % (host, variant))
                     failures += 1
