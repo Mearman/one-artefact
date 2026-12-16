@@ -55,6 +55,15 @@ cargo test --workspace
 node conformance/run.js dist/node/oa native
 OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm
 
+# The browser facade, in real engines. Playwright and the engines are only needed where this runs, so the step is opt-in: set OA_BROWSERS to the engines to run (CI does), and the gate says when it did not.
+if [ -n "${OA_BROWSERS:-}" ]; then
+  # Word splitting is intended: OA_BROWSERS is a space-separated list of engine names.
+  # shellcheck disable=SC2086
+  node conformance/run_web.js dist/web/oa $OA_BROWSERS
+else
+  printf 'gate: browser conformance not run (set OA_BROWSERS to the engines to run)\n'
+fi
+
 # Requirement R4: a new operation needs an edit to the schema and the core only.
 "$py" scripts/check_add_operation.py
 

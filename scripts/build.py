@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds every artefact and assembles dist/ from the sources.
 
-dist/python/oa and dist/node/oa are the two consumer packages. The native module is one compiled file copied under the two names the runtimes import; the wasm module is copied beside the Node facade. Nothing under dist/ is committed.
+dist/python/oa, dist/node/oa and dist/web/oa are the consumer packages. The native module is one compiled file copied under the two names the runtimes import; the wasm module is copied beside the Node and browser facades. Nothing under dist/ is committed.
 
 Usage: build.py
 """
@@ -56,6 +56,8 @@ def main():
         ROOT / "target" / "wasm32-unknown-unknown" / "release" / "oa_wasm.wasm",
         DIST / "node" / "oa" / "oa.wasm",
     )
+    shutil.copyfile(DIST / "node" / "oa" / "oa.wasm", DIST / "web" / "oa" / "oa.wasm")
+    print("build: wrote dist/python/oa, dist/node/oa and dist/web/oa")
 
 
 if __name__ == "__main__":

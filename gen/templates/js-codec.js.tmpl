@@ -1,0 +1,250 @@
+// The codec and the generated functions, shared by every JavaScript facade. The adapter that includes this text provides:
+//   rawCall(op, payload)          sends one request and returns a Uint8Array whose first bytes are the response
+//   readInt64(response, offset)   reads a little-endian signed 64-bit integer as a bigint
+//   TextEncoder and TextDecoder   in scope
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+class OaError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+OaError.prototype.name = 'OaError';
+
+@@ERROR_CLASSES@@
+
+const CLASSES = {@@CLASS_TABLE@@};
+
+class Writer {
+  constructor() {
+    this.buffer = new Uint8Array(256);
+    this.view = new DataView(this.buffer.buffer);
+    this.length = 0;
+  }
+  reserve(n) {
+    if (this.length + n > this.buffer.length) {
+      const grown = new Uint8Array(Math.max(this.buffer.length * 2, this.length + n));
+      grown.set(this.buffer.subarray(0, this.length));
+      this.buffer = grown;
+      this.view = new DataView(grown.buffer);
+    }
+  }
+  byte(b) {
+    this.reserve(1);
+    this.buffer[this.length++] = b;
+  }
+  u32(n) {
+    this.reserve(4);
+    this.view.setUint32(this.length, n, true);
+    this.length += 4;
+  }
+  i64(value) {
+    this.reserve(8);
+    this.view.setBigInt64(this.length, value, true);
+    this.length += 8;
+  }
+  f64(value) {
+    this.reserve(8);
+    if (value !== value) {
+      // Every NaN is written as one bit pattern so that backends agree byte for byte.
+      this.view.setUint32(this.length, 0, true);
+      this.view.setUint32(this.length + 4, 0x7ff80000, true);
+    } else {
+      this.view.setFloat64(this.length, value, true);
+    }
+    this.length += 8;
+  }
+  bytes(source) {
+    this.reserve(source.length);
+    this.buffer.set(source, this.length);
+    this.length += source.length;
+  }
+  result() {
+    return this.buffer.subarray(0, this.length);
+  }
+}
+
+function checkInt(value) {
+  if (typeof value !== 'bigint') throw new TypeError('expected bigint');
+  if (BigInt.asIntN(64, value) !== value) throw new RangeError('integer out of 64-bit range');
+  return value;
+}
+
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+function writeInt(w, value) {
+  checkInt(value);
+  w.byte(3);
+  w.i64(value);
+}
+
+function writeFloat(w, value) {
+  if (typeof value !== 'number') throw new TypeError('expected number');
+  w.byte(4);
+  w.f64(value);
+}
+
+function writeString(w, value) {
+  if (typeof value !== 'string') throw new TypeError('expected string');
+  const raw = encoder.encode(value);
+  w.byte(5);
+  w.u32(raw.length);
+  w.bytes(raw);
+}
+
+function writeBytes(w, value) {
+  if (!(value instanceof Uint8Array)) throw new TypeError('expected Uint8Array');
+  w.byte(6);
+  w.u32(value.length);
+  w.bytes(value);
+}
+
+// A list of floats travels packed, so a numeric array crosses with one copy instead of per-element framing.
+function writeFloats(w, value) {
+  if (!Array.isArray(value)) throw new TypeError('expected array');
+  const floats = new Float64Array(value.length);
+  for (let i = 0; i < value.length; i++) {
+    const x = value[i];
+    if (typeof x !== 'number') throw new TypeError('expected an array of numbers');
+    floats[i] = x;
+  }
+  w.byte(9);
+  w.u32(floats.length);
+  if (LITTLE_ENDIAN) {
+    w.bytes(new Uint8Array(floats.buffer));
+  } else {
+    for (let i = 0; i < floats.length; i++) {
+      w.reserve(8);
+      w.view.setFloat64(w.length, floats[i], true);
+      w.length += 8;
+    }
+  }
+}
+
+function writeTyped(w, value, type) {
+  switch (type[0]) {
+    case 'any': return writeAny(w, value);
+    case 'i64': return writeInt(w, value);
+    case 'f64': return writeFloat(w, value);
+    case 'string': return writeString(w, value);
+    case 'bytes': return writeBytes(w, value);
+    case 'list':
+      if (type[1][0] === 'f64') return writeFloats(w, value);
+      if (!Array.isArray(value)) throw new TypeError('expected array');
+      w.byte(7);
+      w.u32(value.length);
+      for (const item of value) writeTyped(w, item, type[1]);
+      return undefined;
+    default: throw new TypeError('unknown schema type');
+  }
+}
+
+function writeAny(w, value) {
+  if (value === null || value === undefined) return w.byte(0);
+  if (value === true) return w.byte(2);
+  if (value === false) return w.byte(1);
+  if (typeof value === 'bigint') return writeInt(w, value);
+  if (typeof value === 'number') return writeFloat(w, value);
+  if (typeof value === 'string') return writeString(w, value);
+  if (value instanceof Uint8Array) return writeBytes(w, value);
+  if (Array.isArray(value)) {
+    w.byte(7);
+    w.u32(value.length);
+    for (const item of value) writeAny(w, item);
+    return undefined;
+  }
+  if (typeof value === 'object') {
+    const keys = Object.keys(value);
+    w.byte(8);
+    w.u32(keys.length);
+    for (const key of keys) {
+      const raw = encoder.encode(key);
+      w.u32(raw.length);
+      w.bytes(raw);
+      writeAny(w, value[key]);
+    }
+    return undefined;
+  }
+  throw new TypeError('unsupported value');
+}
+
+class Reader {
+  constructor(bytes, pos) {
+    this.bytes = bytes;
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    this.pos = pos;
+  }
+  u32() {
+    const n = this.view.getUint32(this.pos, true);
+    this.pos += 4;
+    return n;
+  }
+  take(n) {
+    const slice = this.bytes.slice(this.pos, this.pos + n);
+    this.pos += n;
+    return slice;
+  }
+  value() {
+    const tag = this.bytes[this.pos++];
+    switch (tag) {
+      case 0: return null;
+      case 1: return false;
+      case 2: return true;
+      case 3: {
+        const v = this.view.getBigInt64(this.pos, true);
+        this.pos += 8;
+        return v;
+      }
+      case 4: {
+        const v = this.view.getFloat64(this.pos, true);
+        this.pos += 8;
+        return v;
+      }
+      case 5: return decoder.decode(this.take(this.u32()));
+      case 6: return this.take(this.u32());
+      case 7: {
+        const n = this.u32();
+        const items = [];
+        for (let i = 0; i < n; i++) items.push(this.value());
+        return items;
+      }
+      case 8: {
+        const n = this.u32();
+        const result = {};
+        for (let i = 0; i < n; i++) {
+          const key = decoder.decode(this.take(this.u32()));
+          result[key] = this.value();
+        }
+        return result;
+      }
+      case 9: {
+        const n = this.u32();
+        const values = new Array(n);
+        for (let i = 0; i < n; i++) values[i] = this.view.getFloat64(this.pos + 8 * i, true);
+        this.pos += 8 * n;
+        return values;
+      }
+      default: throw new Error('unknown tag');
+    }
+  }
+}
+
+function fail(response) {
+  const value = new Reader(response, 1).value();
+  const Class = CLASSES[Number(value[0])] || OaError;
+  throw new Class(Number(value[0]), value[1]);
+}
+
+function call(op, args, types) {
+  const w = new Writer();
+  w.byte(7);
+  w.u32(args.length);
+  for (let i = 0; i < args.length; i++) writeTyped(w, args[i], types[i]);
+  const response = rawCall(op, w.result());
+  if (response[0] === 0) return new Reader(response, 1).value();
+  return fail(response);
+}
+
+@@FUNCTIONS@@
