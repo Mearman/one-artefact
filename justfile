@@ -1,4 +1,4 @@
-# Task runner for the repository. Every recipe is one line over a script that holds the real logic, so the scripts stay usable without `just` and CI exercises this file by running `just gate`. `just` is used rather than `make` because it runs the same on Linux, macOS and Windows, where `make` is not installed by default.
+# Task runner for the repository. Every recipe is a short sequence of commands over scripts that hold the real logic, so the scripts stay usable without `just` and CI exercises this file by running `just gate`. `just` is used rather than `make` because it runs the same on Linux, macOS and Windows, where `make` is not installed by default.
 
 set shell := ["bash", "-cu"]
 

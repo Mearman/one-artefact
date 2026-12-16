@@ -5,7 +5,8 @@
 //   TextEncoder and TextDecoder   in scope
 // A wire map is a JavaScript Map, in both directions.
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+// A byte order mark is data in a string or a map key, so it is kept; the default would strip a leading U+FEFF and collapse keys that differ only by it.
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
 class OaError extends Error {
   constructor(code, message) {

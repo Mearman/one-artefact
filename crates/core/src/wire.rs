@@ -16,6 +16,9 @@ const FLOATS: u8 = 9;
 /// The deepest nesting the decoder accepts, so that a hostile input cannot exhaust the stack.
 pub const MAX_DEPTH: usize = 64;
 
+/// The most values one request may decode into. A one-byte element decodes into a whole `Value` several times its size, so without this bound the memory a request needs grows with its length many times over and could exhaust a 32-bit wasm memory or abort a native process; with it the decoded size is at most this count times the size of a `Value`, whatever the input length.
+pub const MAX_VALUES: usize = 1 << 22;
+
 /// Appends the encoding of `value`.
 ///
 /// Fails with `Limit` when a string, byte string, list or map is longer than a 32-bit length can describe, so that a long value is never silently truncated.
@@ -93,7 +96,7 @@ fn put_len(len: usize, out: &mut Vec<u8>) -> Result<(), Error> {
 
 /// Decodes exactly one value and rejects trailing bytes.
 pub fn decode(input: &[u8]) -> Result<Value, Error> {
-    let mut reader = Reader { input, pos: 0 };
+    let mut reader = Reader { input, pos: 0, values: 0 };
     let value = reader.value(0)?;
     if reader.pos != input.len() {
         return Err(malformed("trailing bytes"));
@@ -108,6 +111,8 @@ fn malformed(message: &str) -> Error {
 struct Reader<'a> {
     input: &'a [u8],
     pos: usize,
+    /// How many values have been started, checked against `MAX_VALUES`.
+    values: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -138,6 +143,10 @@ impl<'a> Reader<'a> {
     fn value(&mut self, depth: usize) -> Result<Value, Error> {
         if depth > MAX_DEPTH {
             return Err(Error::new(Code::Limit, "nesting too deep"));
+        }
+        self.values += 1;
+        if self.values > MAX_VALUES {
+            return Err(Error::new(Code::Limit, "too many values in the request"));
         }
         let tag = self.take(1)?[0];
         match tag {
@@ -286,6 +295,20 @@ mod tests {
         }
         input.push(NULL);
         assert_eq!(decode(&input).unwrap_err().code, Code::Limit);
+    }
+
+    #[test]
+    fn a_list_of_many_small_elements_is_refused_before_it_is_decoded() {
+        // One byte per element would decode into many times that in memory. The count is accepted by the input-length check, so only the value budget stops it.
+        let count = MAX_VALUES + 1;
+        let mut input = vec![LIST];
+        input.extend_from_slice(&(count as u32).to_le_bytes());
+        input.resize(5 + count, NULL);
+        assert_eq!(decode(&input).unwrap_err().code, Code::Limit);
+        let mut at_limit = vec![LIST];
+        at_limit.extend_from_slice(&((MAX_VALUES - 1) as u32).to_le_bytes());
+        at_limit.resize(5 + MAX_VALUES - 1, NULL);
+        assert!(decode(&at_limit).is_ok());
     }
 
     #[test]

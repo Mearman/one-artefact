@@ -14,19 +14,21 @@ python3 experiments/link_time.py
 
 ## Python
 
-The baseline for a call is an empty Python function call. The baseline for a payload is one copy of the same bytes, the least any call that returns them can do, and for a float list it is `sum()` over the same list.
+The baseline for a call is an empty Python function call. Each timing runs in a loop compiled with its statement inline, so no harness call is added to the baseline or to the measured call (a lambda around each would roughly double the cost of an empty call and shrink every call ratio). Ratios for a call that moves almost no data vary by a factor of two or three between runs, so those rows are ranges. The baseline for a payload is one copy of the same bytes, the least any call that returns them can do, and for a float list it is `sum()` over the same list.
 
 | Measurement | Ratio |
 | --- | --- |
-| raw native call, request prebuilt | 3.5 |
-| generated facade, `add` | 9 |
-| the same `add` through the generic codec | 26 |
-| share of a facade `add` spent outside the native call | 0.65 |
-| echo 1 KiB of bytes | 19 |
-| echo 64 KiB of bytes | 30 to 60 |
-| echo 4 MiB of bytes | 60 to 70 |
-| sum 10, 1,000 and 100,000 floats through the facade | 14, 6.7 and 6.5 |
-| the same sums with one tagged value per element | 14 to 16, 22 and 22 |
+| raw native call, request prebuilt | 2.5 to 5.5 |
+| generated facade, `add` | 8 to 22 |
+| the same `add` through the generic codec | 23 to 51 |
+| share of a facade `add` spent outside the native call | 0.56 to 0.70 |
+| echo 1 KiB of bytes | 25 |
+| echo 64 KiB of bytes | 62 to 64 |
+| echo 4 MiB of bytes | 52 to 64 |
+| sum 10 floats through the facade | 18 to 20 |
+| sum 1,000 floats through the facade | 6 to 7 |
+| sum 100,000 floats through the facade | 6 to 7 |
+| the same sums with one tagged value per element (10, 1,000, 100,000) | 17 to 24, 18 to 32 and 17 to 23 |
 
 The "generic codec" and "one tagged value per element" rows are the designs that [decision 0004](decisions/0004-generate-facades-and-specialise-the-integer-path.md) and [decision 0005](decisions/0005-pack-lists-of-floats.md) replaced, kept in the benchmark so the comparison can be rerun.
 

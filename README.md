@@ -14,7 +14,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 - Python 3.8 or later, and Node 10.4 or later (the first release with `BigInt`), to run the built packages
 - [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
 - A POSIX shell for `scripts/gate.sh` (Git Bash on Windows)
-- [`just`](https://github.com/casey/just), optional: the `justfile` names the commands below (`just build`, `just gate`, `just bench`, `just lint`, `just fmt`, `just test-generator`; `just` alone lists them). Each recipe is one line over a script, so everything also runs without it. `just` is used rather than `make` because it runs the same on Windows, where `make` is not installed by default.
+- [`just`](https://github.com/casey/just), optional: the `justfile` names the commands below (`just build`, `just gate`, `just bench`, `just lint`, `just fmt`, `just test-generator`; `just` alone lists them). Each recipe is a short sequence of the commands the scripts and tools already take, so everything also runs without it. `just` is used rather than `make` because it runs the same on Windows, where `make` is not installed by default.
 
 ## Build and use
 

@@ -57,7 +57,11 @@
     for (const testCase of cases) {
       if (testCase.raw) {
         // A request sent as bytes: the error code in the response must be the code the schema gives the named error, which ties the core's codes to the schema.
-        const bytes = new Uint8Array((testCase.raw.hex.match(/../g) || []).map(function (pair) { return parseInt(pair, 16); }));
+        const head = (testCase.raw.hex.match(/../g) || []).map(function (pair) { return parseInt(pair, 16); });
+        // A frame may end in a byte repeated `count` times, so a frame too large to write out stays small in the corpus.
+        const bytes = new Uint8Array(head.length + (testCase.raw.count || 0));
+        bytes.set(head);
+        bytes.fill(testCase.raw.fill ? parseInt(testCase.raw.fill, 16) : 0, head.length);
         const reply = oa.rawCall(testCase.raw.op, bytes);
         if ('ok' in testCase.expect) {
           // A successful raw call is decoded with the facade's own decoder, which reaches wire forms no typed operation returns.
