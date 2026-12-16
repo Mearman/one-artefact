@@ -109,6 +109,12 @@
     for (const item of kept) {
       if (JSON.stringify({ ok: toTagged(item.value) }) !== item.tagged) failures.push('FAIL ' + item.name + ': the result changed after a later call');
     }
+    // An array whose iteration disagrees with its length is encoded as what it yields, so the count and the items on the wire always agree.
+    const disagrees = [0n];
+    disagrees[Symbol.iterator] = function* () { yield 1n; yield 2n; };
+    if (JSON.stringify(toTagged(oa.echo(disagrees))) !== JSON.stringify(toTagged([1n, 2n]))) {
+      failures.push('FAIL an array whose iteration disagrees with its length was not encoded consistently');
+    }
     return failures;
   }
 

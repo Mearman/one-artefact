@@ -13,6 +13,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 - Rust (stable, installed with [rustup](https://rustup.rs)) with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
 - Python 3.8 or later, and Node 10.4 or later (the first release with `BigInt`), to run the built packages
 - [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
+- [TypeScript](https://www.typescriptlang.org/) on the path (`tsc`), which the gate uses to compile the generated declarations: `npm install --global typescript`
 - A POSIX shell for `scripts/gate.sh` (Git Bash on Windows)
 - [`just`](https://github.com/casey/just), optional: the `justfile` names the commands below (`just build`, `just gate`, `just bench`, `just lint`, `just fmt`, `just test-generator`; `just` alone lists them). Each recipe is a short sequence of the commands the scripts and tools already take, so everything also runs without it. `just` is used rather than `make` because it runs the same on Windows, where `make` is not installed by default.
 
@@ -31,7 +32,7 @@ node -e "const oa = require('./dist/node/oa'); console.log(oa.add(2n, 3n), oa.ba
 
 Python prints `5`. Node prints `5n native`: the result is a `bigint`, which `console.log` shows with an `n`, followed by the backend that answered (`wasm` when the native file cannot be loaded or `OA_BACKEND=wasm` is set). Integers are Python `int` and Node `bigint`, so every 64-bit value survives the boundary exactly. The build ends with a line naming the three packages it wrote.
 
-The operations come from `schema/api.json`. Add an entry there, implement it in `crates/core/src/ops.rs`, rebuild, and both facades gain a typed function for it.
+The operations come from `schema/api.json`. Add an entry there, implement it in `crates/core/src/ops.rs`, add a case for it to `conformance/cases.json` (the gate fails until every operation has one), rebuild, and all three facades gain a typed function for it.
 
 ## Check it
 

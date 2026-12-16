@@ -64,6 +64,10 @@ cargo test --workspace
 node conformance/run.js dist/node/oa native
 OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm
 
+# The generated TypeScript declarations compile, with a use of each export shape. tsc comes from `npm install --global typescript`, like wasm-opt from Binaryen.
+command -v tsc >/dev/null 2>&1 || { note "gate: tsc is not on the path (npm install --global typescript)"; exit 1; }
+tsc --noEmit --strict --target es2020 --lib es2020,dom --module esnext --moduleResolution bundler conformance/types_use.ts
+
 # The browser facade, in real engines. Playwright and the engines are only needed where this runs, so the step is opt-in: set OA_BROWSERS to the engines to run (CI does), and the gate says when it did not.
 if [ -n "${OA_BROWSERS:-}" ]; then
   # Word splitting is intended: OA_BROWSERS is a space-separated list of engine names.
