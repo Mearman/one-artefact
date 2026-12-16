@@ -17,4 +17,4 @@ Requirements served: R6 (browsers and restricted hosts), R4 (no hand-written per
 
 - **wasm-bindgen for the browser.** It generates glue specific to that one language and would be a second facade to keep equal to the generated ones.
 - **A hosted service called over the network.** It adds a network round trip to every call, and it is a deployment the consumer must run. It remains the route for a core that cannot be built to wasm.
-- **Bundling the wasm into the JavaScript as text.** It grows the script by a third and delays the first call until the whole script parses. A separate file lets the browser cache it and compile it while it downloads.
+- **Bundling the wasm into the JavaScript as text.** The module would travel as base64 text, a third larger than the binary, and it would sit inside a script that is much smaller than the module, so the script would grow many times over; the reason that the first call then waits for the whole script to parse is reasoned and not measured. A separate file lets the browser cache it and compile it while it downloads.

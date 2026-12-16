@@ -72,7 +72,7 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
             self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
 
     def test_an_operation_named_like_a_template_function(self):
-        for name in ("call", "fail", "array", "struct", "rawCall", "load", "backend", "errorNames", "Writer", "readInt64"):
+        for name in ("call", "fail", "array", "struct", "rawCall", "load", "backend", "errorNames", "Writer", "readInt64", "then"):
             with self.subTest(name=name):
                 self.rejected(schema_with(operation(name, [("a", "i64")])))
 
@@ -93,6 +93,11 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
 
     def test_documentation_that_would_close_a_comment_or_docstring(self):
         for doc in ("ends */ early", 'has """ in it', "back\\slash", "two\nlines"):
+            with self.subTest(doc=doc):
+                self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
+
+    def test_documentation_with_a_control_character_or_a_surrogate(self):
+        for doc in ("has a nul \u0000 in it", "has a tab \t in it", "has a lone \ud800 surrogate"):
             with self.subTest(doc=doc):
                 self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
 
