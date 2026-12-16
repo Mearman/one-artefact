@@ -121,13 +121,11 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], Error> {
-        let end = self
-            .pos
-            .checked_add(n)
-            .ok_or_else(|| malformed("length overflow"))?;
-        if end > self.input.len() {
+        // Compared by subtraction, which cannot overflow, and not by adding `n` to the position: a length near 2^32 overflows a 32-bit address on wasm32 and not a 64-bit one, so adding first would answer such a frame with a different message on each backend.
+        if n > self.input.len() - self.pos {
             return Err(malformed("truncated input"));
         }
+        let end = self.pos + n;
         let slice = &self.input[self.pos..end];
         self.pos = end;
         Ok(slice)

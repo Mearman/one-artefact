@@ -58,7 +58,50 @@ def raw_call_arguments(dist):
     print("host_mismatch: the raw call refuses the same arguments on both Node backends")
 
 
+def no_third_party_dependency(dist):
+    """The facades load with nothing the host does not ship: Python with site packages switched off, Node with no extra module path, and every module that loaded is the package's own or the standard library's."""
+    python_dist = str((Path(dist) / "python").resolve())
+    probe = (
+        "import sys, sysconfig; sys.path.insert(0, sys.argv[1]);"
+        "import oa; assert oa.add(2, 3) == 5;"
+        "stdlib = [sysconfig.get_path('stdlib'), sysconfig.get_path('platstdlib')];"
+        "bad = [m.__file__ for m in list(sys.modules.values()) if getattr(m, '__file__', None) and not m.__file__.startswith(sys.argv[1]) and not any(m.__file__.startswith(s) for s in stdlib) and not m.__file__.endswith(('.so', '.pyd', '.dll', '.dylib'))];"
+        "assert not bad, bad"
+    )
+    subprocess.run([sys.executable, "-I", "-S", "-c", probe, python_dist], check=True)
+    node_dist = str((Path(dist) / "node" / "oa").resolve())
+    node_probe = (
+        "const oa = require(process.argv[1]); if (oa.add(2n, 3n) !== 5n) throw new Error('add');"
+        "const outside = Object.keys(require.cache).filter((file) => !file.startsWith(process.argv[1]));"
+        "if (outside.length) throw new Error('modules outside the package: ' + outside.join(', '));"
+    )
+    environment = {name: value for name, value in os.environ.items() if name != "NODE_PATH"}
+    for backend in ("native", "wasm"):
+        subprocess.run(["node", "-e", node_probe, node_dist], check=True, env={**environment, "OA_BACKEND": backend})
+    print("host_mismatch: the facades load with no site packages and no extra module path, and only their own files")
+
+
+def native_call_forms(dist):
+    """The raw native call returns a new Buffer when given no output buffer, and writes into the caller's when it is given one that fits and returns a fresh ArrayBuffer when it is too small. All three forms must carry the same bytes."""
+    probe = (
+        "const path = require('path'); const native = require(path.join(process.argv[1], '_oa_native.node'));"
+        "const frames = [[0, [7, 2, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0]], [4, [7, 1, 0, 0, 0, 5, 3, 0, 0, 0, 97, 98, 99]], [4, [7, 1, 0, 0, 0, 5, 255, 255, 255, 255]]];"
+        "for (const [op, bytes] of frames) {"
+        "  const frame = Buffer.from(bytes);"
+        "  const fresh = Buffer.from(native.call(op, frame));"
+        "  const big = Buffer.alloc(64); const length = native.call(op, frame, big);"
+        "  if (typeof length !== 'number' || !fresh.equals(big.subarray(0, length))) throw new Error('caller-owned buffer differs for op ' + op);"
+        "  const small = Buffer.alloc(1); const overflow = native.call(op, frame, small);"
+        "  if (typeof overflow === 'number' || !fresh.equals(Buffer.from(overflow))) throw new Error('too-small buffer differs for op ' + op);"
+        "}"
+    )
+    subprocess.run(["node", "-e", probe, str((Path(dist) / "node" / "oa").resolve())], check=True)
+    print("host_mismatch: the raw native call carries the same bytes in all three forms")
+
+
 def main():
+    no_third_party_dependency(sys.argv[1])
+    native_call_forms(sys.argv[1])
     raw_call_arguments(sys.argv[1])
     wrong_host(sys.argv[1])
     unusable_native_file(sys.argv[1])

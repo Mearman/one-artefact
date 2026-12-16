@@ -43,10 +43,11 @@ def _put_len(out: bytearray, n: int) -> None:
     out += struct.pack("<I", n)
 
 
-def _enc(out: bytearray, value: Any, t: tuple) -> None:
+def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
+    # `depth` is the nesting level of the value being written, with the argument list at level 0, so an argument is at level 1 and the items of a list argument at level 2.
     kind = t[0]
     if kind == "any":
-        _enc_any(out, value)
+        _enc_any(out, value, depth)
     elif kind == "i64":
         if isinstance(value, bool) or not isinstance(value, int):
             raise TypeError("expected int")
@@ -91,7 +92,7 @@ def _enc(out: bytearray, value: Any, t: tuple) -> None:
         out.append(7)
         _put_len(out, len(value))
         for item in value:
-            _enc(out, item, t[1])
+            _enc(out, item, t[1], depth + 1)
     else:
         raise TypeError("unknown schema type")
 

@@ -134,9 +134,10 @@ function writeFloats(w, value) {
   }
 }
 
-function writeTyped(w, value, type) {
+// `depth` is the nesting level of the value being written, with the argument list at level 0, so an argument is at level 1 and the items of a list argument at level 2.
+function writeTyped(w, value, type, depth = 1) {
   switch (type[0]) {
-    case 'any': return writeAny(w, value);
+    case 'any': return writeAny(w, value, depth);
     case 'i64': return writeInt(w, value);
     case 'f64': return writeFloat(w, value);
     case 'string': return writeString(w, value);
@@ -146,7 +147,7 @@ function writeTyped(w, value, type) {
       if (!Array.isArray(value)) throw new TypeError('expected array');
       w.byte(7);
       w.u32(value.length);
-      for (const item of value) writeTyped(w, item, type[1]);
+      for (const item of value) writeTyped(w, item, type[1], depth + 1);
       return undefined;
     default: throw new TypeError('unknown schema type');
   }
