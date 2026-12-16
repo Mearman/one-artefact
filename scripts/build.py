@@ -23,6 +23,27 @@ def native_library():
     return ROOT / "target" / "release" / names[sys.platform]
 
 
+def lower_wasm(source, destination):
+    """Rewrites the compiler's wasm to the original feature set.
+
+    The compiler emits post-1.0 instructions (bulk memory, sign extension, non-trapping float conversion) and the reference-types encoding of `call_indirect`, which older engines reject at compile time. The lowering passes replace them with 1.0 equivalents, and `--mvp-features` makes the output validate against 1.0 only.
+    """
+    tool = shutil.which("wasm-opt")
+    if tool is None:
+        raise SystemExit("build: wasm-opt (Binaryen) is required on PATH to lower the wasm module")
+    run(
+        tool,
+        str(source),
+        "-O3",
+        "--llvm-memory-copy-fill-lowering",
+        "--signext-lowering",
+        "--llvm-nontrapping-fptoint-lowering",
+        "--mvp-features",
+        "-o",
+        str(destination),
+    )
+
+
 def main():
     run("cargo", "build", "--release", "-p", "oa-native")
     run("cargo", "build", "--release", "-p", "oa-wasm", "--target", "wasm32-unknown-unknown")
@@ -31,8 +52,10 @@ def main():
     python_name = "_oa_native.pyd" if sys.platform == "win32" else "_oa_native.abi3.so"
     shutil.copyfile(native_library(), DIST / "python" / "oa" / python_name)
     shutil.copyfile(native_library(), DIST / "node" / "oa" / "_oa_native.node")
-    wasm = ROOT / "target" / "wasm32-unknown-unknown" / "release" / "oa_wasm.wasm"
-    shutil.copyfile(wasm, DIST / "node" / "oa" / "oa.wasm")
+    lower_wasm(
+        ROOT / "target" / "wasm32-unknown-unknown" / "release" / "oa_wasm.wasm",
+        DIST / "node" / "oa" / "oa.wasm",
+    )
 
 
 if __name__ == "__main__":
