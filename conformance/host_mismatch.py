@@ -176,6 +176,10 @@ def web_facade_response_subclass(dist):
         "let message = '';"
         "try { await oa.load(new Liar('not wasm', { status: 404 })); } catch (e) { message = String(e.message); }"
         "if (!message.includes('404')) throw new Error('load did not report the real status of a Response subclass: ' + message);"
+        # A subclass whose `then` would hand compileStreaming another module: the supplied body is what is compiled, so a body that is not wasm fails to compile and a hanging `then` is never called.
+        "class Thenable extends Response { then(resolve) { resolve(new Response(new Uint8Array(0), { headers: { 'content-type': 'application/wasm' } })); } }"
+        "let compiledSomething = false; try { await Promise.race([oa.load(new Thenable('not wasm', { headers: { 'content-type': 'application/wasm' } })).then(() => { compiledSomething = true; }), new Promise((_, reject) => setTimeout(() => reject(new Error('load hung on a Response subclass with then')), 5000))]); } catch (e) { if (String(e.message).includes('hung')) throw e; }"
+        "if (compiledSomething) throw new Error('load compiled a module substituted by a Response subclass');"
     )
     subprocess.run(["node", "--input-type=module", "-e", probe, (web / "index.mjs").as_uri()], check=True)
     print("host_mismatch: the browser facade reports the real status of a Response subclass")

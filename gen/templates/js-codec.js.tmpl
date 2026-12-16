@@ -244,39 +244,58 @@ function decodeText(bytes) {
   try {
     return decoder.decode(bytes);
   } catch (error) {
-    throw new (CLASSES[1] || OaError)(1, 'invalid UTF-8 in the response');
+    refuse(1, 'invalid UTF-8 in the response');
   }
+}
+
+// The decoders mirror the core's: the same nesting and value limits, bounds checked by subtraction before anything is read, and a refusal is always a Malformed or Limit error of the schema and never a host error, so every decoder answers every input in the same way.
+const MAX_VALUES = 1 << 22;
+
+function refuse(code, message) {
+  throw new (CLASSES[code] || OaError)(code, message);
 }
 
 class Reader {
   constructor(bytes, pos) {
     this.bytes = bytes;
+    this.end = bytes.length;
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     this.pos = pos;
+    this.values = 0;
+  }
+  need(n) {
+    if (n > this.end - this.pos) refuse(1, 'truncated input');
   }
   u32() {
+    this.need(4);
     const n = this.view.getUint32(this.pos, true);
     this.pos += 4;
     return n;
   }
   take(n) {
+    this.need(n);
     // A copy that is a plain Uint8Array: `slice` on a Node Buffer returns a view of the same memory, so decoding from a Buffer would hand back bytes that change when the Buffer does.
     const slice = new Uint8Array(this.bytes.subarray(this.pos, this.pos + n));
     this.pos += n;
     return slice;
   }
-  value() {
+  value(depth) {
+    if (depth > MAX_DEPTH) refuse(5, 'nesting too deep');
+    if (++this.values > MAX_VALUES) refuse(5, 'too many values in the response');
+    this.need(1);
     const tag = this.bytes[this.pos++];
     switch (tag) {
       case 0: return null;
       case 1: return false;
       case 2: return true;
       case 3: {
+        this.need(8);
         const v = this.view.getBigInt64(this.pos, true);
         this.pos += 8;
         return v;
       }
       case 4: {
+        this.need(8);
         const v = this.view.getFloat64(this.pos, true);
         this.pos += 8;
         return v;
@@ -285,29 +304,34 @@ class Reader {
       case 6: return this.take(this.u32());
       case 7: {
         const n = this.u32();
+        // Each item takes at least one byte, so a larger count is malformed, and the array is never sized from the count.
+        if (n > this.end - this.pos) refuse(1, 'list count exceeds input');
         const items = [];
-        for (let i = 0; i < n; i++) items.push(this.value());
+        for (let i = 0; i < n; i++) items.push(this.value(depth + 1));
         return items;
       }
       case 8: {
         const n = this.u32();
+        // Each entry takes at least five bytes (a key length and a tag).
+        if (n > Math.floor((this.end - this.pos) / 5)) refuse(1, 'map count exceeds input');
         const result = new Map();
         for (let i = 0; i < n; i++) {
           const key = decodeText(this.take(this.u32()));
           // The core refuses a map with a repeated key, and a Map would otherwise keep only the last entry.
-          if (result.has(key)) throw new (CLASSES[1] || OaError)(1, 'duplicate map key in the response');
-          result.set(key, this.value());
+          if (result.has(key)) refuse(1, 'duplicate map key in the response');
+          result.set(key, this.value(depth + 1));
         }
         return result;
       }
       case 9: {
         const n = this.u32();
+        if (n > Math.floor((this.end - this.pos) / 8)) refuse(1, 'float count exceeds input');
         const values = new Array(n);
         for (let i = 0; i < n; i++) values[i] = this.view.getFloat64(this.pos + 8 * i, true);
         this.pos += 8 * n;
         return values;
       }
-      default: throw new Error('unknown tag');
+      default: refuse(1, 'unknown tag');
     }
   }
 }
@@ -315,9 +339,9 @@ class Reader {
 // Decodes the value after the status byte and rejects bytes left over, as the core's decoder does.
 function result(response, exact) {
   const reader = new Reader(response, 1);
-  const value = reader.value();
+  const value = reader.value(0);
   // `exact` is false for a response read from the shared buffer, whose length is longer than the response.
-  if (exact && reader.pos !== typedArrayLength.call(response)) throw new (CLASSES[1] || OaError)(1, 'trailing bytes in the response');
+  if (exact && reader.pos !== typedArrayLength.call(response)) refuse(1, 'trailing bytes in the response');
   return value;
 }
 
@@ -325,7 +349,7 @@ function result(response, exact) {
 function decodeSuccess(response) {
   if (!isUint8Array(response)) throw new TypeError('response must be a Uint8Array');
   const copy = new Uint8Array(response);
-  if (copy[0] !== 0) throw new (CLASSES[1] || OaError)(1, 'not a successful response');
+  if (copy[0] !== 0) refuse(1, 'not a successful response');
   return result(copy, true);
 }
 
@@ -341,6 +365,7 @@ function badResult() {
 
 function fail(response, exact) {
   const value = result(response, exact);
+  if (!Array.isArray(value) || value.length !== 2 || typeof value[0] !== 'bigint' || typeof value[1] !== 'string') refuse(1, 'malformed error response');
   const Class = CLASSES[Number(value[0])] || OaError;
   throw new Class(Number(value[0]), value[1]);
 }

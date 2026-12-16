@@ -174,14 +174,30 @@ def _enc_any(out: bytearray, value: Any, depth: int = 1) -> None:
         raise TypeError("unsupported value")
 
 
+_MAX_VALUES = 1 << 22
+
+
+def _refuse(code: int, message: str) -> Exception:
+    return _CLASSES.get(code, OaError)(code, message)
+
+
 def _text(raw: bytes) -> str:
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise _CLASSES.get(1, OaError)(1, "invalid UTF-8 in the response") from None
+        raise _refuse(1, "invalid UTF-8 in the response") from None
 
 
-def _dec(data: bytes, pos: int) -> "tuple[Any, int]":
+# The decoders mirror the core's: the same nesting and value limits, bounds checked before anything is read, and a refusal is always a Malformed or Limit error of the schema and never a host error, so every decoder answers every input in the same way.
+def _dec(data: bytes, pos: int, depth: int, budget: "list[int]") -> "tuple[Any, int]":
+    if depth > _MAX_DEPTH:
+        raise _refuse(5, "nesting too deep")
+    budget[0] += 1
+    if budget[0] > _MAX_VALUES:
+        raise _refuse(5, "too many values in the response")
+    end = len(data)
+    if pos >= end:
+        raise _refuse(1, "truncated input")
     tag = data[pos]
     pos += 1
     if tag == 0:
@@ -190,51 +206,62 @@ def _dec(data: bytes, pos: int) -> "tuple[Any, int]":
         return False, pos
     if tag == 2:
         return True, pos
-    if tag == 3:
-        return struct.unpack_from("<q", data, pos)[0], pos + 8
-    if tag == 4:
-        return struct.unpack_from("<d", data, pos)[0], pos + 8
-    if tag in (5, 6):
-        n = struct.unpack_from("<I", data, pos)[0]
-        pos += 4
+    if tag == 3 or tag == 4:
+        if end - pos < 8:
+            raise _refuse(1, "truncated input")
+        value = struct.unpack_from("<q" if tag == 3 else "<d", data, pos)[0]
+        return value, pos + 8
+    if tag not in (5, 6, 7, 8, 9):
+        raise _refuse(1, "unknown tag")
+    if end - pos < 4:
+        raise _refuse(1, "truncated input")
+    n = struct.unpack_from("<I", data, pos)[0]
+    pos += 4
+    if tag == 5 or tag == 6:
+        if n > end - pos:
+            raise _refuse(1, "truncated input")
         raw = bytes(data[pos : pos + n])
         return (_text(raw) if tag == 5 else raw), pos + n
     if tag == 7:
-        n = struct.unpack_from("<I", data, pos)[0]
-        pos += 4
+        # Each item takes at least one byte, so a larger count is malformed, and the list is never sized from the count.
+        if n > end - pos:
+            raise _refuse(1, "list count exceeds input")
         items = []
         for _ in range(n):
-            item, pos = _dec(data, pos)
+            item, pos = _dec(data, pos, depth + 1, budget)
             items.append(item)
         return items, pos
     if tag == 9:
-        n = struct.unpack_from("<I", data, pos)[0]
-        pos += 4
+        if n > (end - pos) // 8:
+            raise _refuse(1, "float count exceeds input")
         packed = array("d")
         packed.frombytes(bytes(data[pos : pos + 8 * n]))
         if _BIG_ENDIAN:
             packed.byteswap()
         return packed.tolist(), pos + 8 * n
-    if tag == 8:
-        n = struct.unpack_from("<I", data, pos)[0]
+    # Each entry takes at least five bytes (a key length and a tag).
+    if n > (end - pos) // 5:
+        raise _refuse(1, "map count exceeds input")
+    result = {}
+    for _ in range(n):
+        if end - pos < 4:
+            raise _refuse(1, "truncated input")
+        k = struct.unpack_from("<I", data, pos)[0]
         pos += 4
-        result = {}
-        for _ in range(n):
-            k = struct.unpack_from("<I", data, pos)[0]
-            pos += 4
-            key = _text(bytes(data[pos : pos + k]))
-            pos += k
-            # The core refuses a map with a repeated key, and a dict would otherwise keep only the last entry.
-            if key in result:
-                raise _CLASSES.get(1, OaError)(1, "duplicate map key in the response")
-            result[key], pos = _dec(data, pos)
-        return result, pos
-    raise ValueError("unknown tag")
+        if k > end - pos:
+            raise _refuse(1, "truncated input")
+        key = _text(bytes(data[pos : pos + k]))
+        pos += k
+        # The core refuses a map with a repeated key, and a dict would otherwise keep only the last entry.
+        if key in result:
+            raise _refuse(1, "duplicate map key in the response")
+        result[key], pos = _dec(data, pos, depth + 1, budget)
+    return result, pos
 
 
 def _result(response: bytes) -> Any:
     """Decodes the value after the status byte and rejects bytes left over, as the core's decoder does."""
-    value, end = _dec(response, 1)
+    value, end = _dec(response, 1, 0, [0])
     if end != len(response):
         raise _CLASSES.get(1, OaError)(1, "trailing bytes in the response")
     return value
@@ -246,7 +273,10 @@ def _bad_result() -> Any:
 
 
 def _fail(response: bytes) -> Any:
-    (code, message) = _result(response)
+    value = _result(response)
+    if not (type(value) is list and len(value) == 2 and type(value[0]) is int and type(value[1]) is str):
+        raise _refuse(1, "malformed error response")
+    code, message = value
     raise _CLASSES.get(code, OaError)(code, message)
 
 
