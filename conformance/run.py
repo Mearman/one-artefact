@@ -154,6 +154,17 @@ def main():
         def __iter__(self):
             return iter([1, 2])
 
+    class DisagreesWithInts(list):
+        def __iter__(self):
+            return iter([1.0, 2.0])
+
+    try:
+        summed = oa.sum_f64(DisagreesWithInts([5, 7]))
+    except TypeError:
+        summed = None
+    if summed != 3.0:
+        failures += 1
+        print("FAIL a list of floats whose iteration disagrees with its contents was checked and packed differently: %r" % (summed,))
     if oa.echo(Disagrees([0])) != [1, 2]:
         failures += 1
         print("FAIL a list whose iteration disagrees with its length was not encoded consistently")

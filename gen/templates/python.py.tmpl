@@ -87,9 +87,11 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
     elif kind == "list" and t[1] == ("f64",):
         # A list of floats travels packed, so a numeric array is written as one block instead of one tagged value per element.
         # A subclass of float (a numpy float64, for instance) is accepted, as it is for a single float; the type test is a set lookup first so that the common list of plain floats pays for no per-element call.
-        if not set(map(type, value)) <= {float} and not all(isinstance(x, float) for x in value):
+        # The items are read once into a list that is both checked and packed, because a list subclass can iterate differently from how array() reads it, and what is checked must be what is written.
+        items = list(value)
+        if not set(map(type, items)) <= {float} and not all(isinstance(x, float) for x in items):
             raise TypeError("expected a list of floats")
-        packed = array("d", value)
+        packed = array("d", items)
         if _BIG_ENDIAN:
             packed.byteswap()
         out.append(9)

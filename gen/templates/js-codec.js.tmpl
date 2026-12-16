@@ -105,7 +105,8 @@ function writeFloat(w, value) {
 }
 
 // A lone surrogate has no UTF-8 encoding. TextEncoder would replace it silently; the other facades reject it.
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+// Written without a lookbehind, which would raise the oldest Safari that can load the browser facade from 15 to 16.4.
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/;
 
 function writeString(w, value) {
   if (typeof value !== 'string') throw new TypeError('expected string');

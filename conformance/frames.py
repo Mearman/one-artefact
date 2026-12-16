@@ -160,8 +160,9 @@ def corpus():
     frames.append((4, nested))
     frames.append((4, bytes([7, 1, 0, 0, 0, 7, 0xFF, 0xFF, 0xFF, 0xFF])))
     frames.append((1, bytes([7, 1, 0, 0, 0, 9, 0xFF, 0xFF, 0xFF, 0x7F])))
-    # A string or bytes length near 2^32: adding it to the read position overflows a 32-bit address and not a 64-bit one, so a decoder that adds before comparing answers differently on wasm32 and on a 64-bit host.
+    # A map with a repeated key, which the decoder refuses.
     frames.append((4, bytes.fromhex("0701000000080200000001000000610301000000000000000100000061030200000000000000")))
+    # A string or bytes length near 2^32: adding it to the read position overflows a 32-bit address and not a 64-bit one, so a decoder that adds before comparing answers differently on wasm32 and on a 64-bit host.
     frames.append((4, bytes([7, 1, 0, 0, 0, 5, 0xFF, 0xFF, 0xFF, 0xFF])))
     frames.append((4, bytes([7, 1, 0, 0, 0, 6, 0xFF, 0xFF, 0xFF, 0xFF])))
     frames.append((4, bytes([7, 1, 0, 0, 0, 5, 0xFF, 0xFF, 0xFF, 0x7F])))
