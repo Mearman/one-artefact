@@ -8,16 +8,38 @@ let rawCall = () => {
 let viewCall = rawCall;
 const readInt64 = readInt64FromBytes;
 
+// Brand checks through the platform's own slots, which accept a value from another realm (an iframe, a worker's transferred object) where `instanceof` would not, and which an object cannot spoof.
+const arrayBufferByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get;
+function isArrayBuffer(value) {
+  try {
+    arrayBufferByteLength.call(value);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+const responseOk = typeof Response === 'function' ? Object.getOwnPropertyDescriptor(Response.prototype, 'ok').get : undefined;
+function isResponse(value) {
+  if (responseOk === undefined) return false;
+  try {
+    responseOk.call(value);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 /**
  * Fetches and instantiates the wasm module. Resolves once the operations can be called.
  * `source` is a URL or a Request for the module, a Response, or the module's bytes; it defaults to oa.wasm beside this file. A response that is not OK rejects with its status.
  */
 async function load(source = new URL('./oa.wasm', import.meta.url)) {
   let compiled;
-  if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) {
+  if (isArrayBuffer(source) || ArrayBuffer.isView(source)) {
     compiled = await WebAssembly.compile(source);
   } else {
-    const response = source instanceof Response ? source : await fetch(source);
+    const response = isResponse(source) ? source : await fetch(source);
     if (!response.ok) throw new Error('oa: fetching the wasm module failed with status ' + response.status);
     // Streaming compilation needs the application/wasm media type; without it the bytes are compiled once they have all arrived.
     compiled =
@@ -36,7 +58,8 @@ const backend = 'wasm';
 function exportedRawCall(op, payload) {
   if (!isUint8Array(payload)) throw new TypeError('payload must be a Uint8Array');
   if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
-  return viewCall(op, payload);
+  // A snapshot, so a detached or out-of-bounds view fails as it does on the native backend, and a view over shared memory cannot change while the core reads it.
+  return viewCall(op, new Uint8Array(payload));
 }
 
 function decodeResponse(response) {

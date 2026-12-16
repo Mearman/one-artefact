@@ -181,6 +181,38 @@ def main():
         def __float__(self):
             return 99.0
 
+    # An object that sets __class__ passes isinstance but is not that type; it must be refused on every path, whatever its conversion methods answer.
+    class FakeInt:
+        __class__ = int
+
+        def __index__(self):
+            return 5
+
+    class FakeFloat:
+        __class__ = float
+
+        def __float__(self):
+            return 2.5
+
+    class FakeView:
+        __class__ = memoryview
+
+        def __buffer__(self, flags):
+            return memoryview(b"zzz")
+
+    for label, call in (
+        ("an integer on the integer path", lambda: oa.add(FakeInt(), 1)),
+        ("an integer on the generic path", lambda: oa.echo(FakeInt())),
+        ("a float in a list of floats", lambda: oa.sum_f64([FakeFloat()])),
+        ("a float", lambda: oa.echo(FakeFloat())),
+        ("a bytes-like object", lambda: oa.checksum(FakeView())),
+    ):
+        try:
+            call()
+            failures += 1
+            print("FAIL an object faking its __class__ was accepted as " + label)
+        except TypeError:
+            pass
     if oa.echo(LyingBytes(b"ab")) != b"ab" or oa.checksum(LyingBytes(b"ab")) != oa.checksum(b"ab"):
         failures += 1
         print("FAIL a bytes subclass defining __buffer__ was not read as the bytes it holds")

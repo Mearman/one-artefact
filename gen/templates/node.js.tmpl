@@ -71,5 +71,6 @@ exports.rawCall = (op, payload) => {
   if (!isUint8Array(payload)) throw new TypeError('payload must be a Uint8Array');
   // The native adapter would read the identifier modulo 2^32, so 2^32 would run operation 0.
   if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
-  return exactCall(op, payload);
+  // A snapshot, so a detached or out-of-bounds view fails as it does on the wasm backend, and a view over shared memory cannot change while the core reads it.
+  return exactCall(op, new Uint8Array(payload));
 };

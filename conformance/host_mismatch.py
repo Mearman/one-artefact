@@ -75,6 +75,12 @@ def raw_call_arguments(dist):
         "const foreign = vm.runInNewContext('new Map([[\\'a\\', 1n]])');"
         "const echoed = oa.echo(foreign);"
         "if (!(echoed instanceof Map) || echoed.get('a') !== 1n) throw new Error('echo refused or misread a Map from another realm');"
+        # A view whose buffer was detached fails the same way on both backends, and the raw call answers for the bytes it was given.
+        "if (typeof structuredClone === 'function') {"
+        "  const detached = new Uint8Array(frame); structuredClone(detached.buffer, { transfer: [detached.buffer] });"
+        "  let threw = false; try { oa.rawCall(4, detached); } catch (e) { threw = e instanceof TypeError; }"
+        "  if (!threw) throw new Error('rawCall did not throw a TypeError for a detached view');"
+        "}"
         "let ranged = false; try { oa.rawCall(2 ** 32, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; }"
         "if (!ranged) throw new Error('rawCall accepted an identifier out of range');"
     )
@@ -141,6 +147,10 @@ def web_facade_without_fetch(dist):
         "const fs = await import('node:fs'); const oa = await import(process.argv[1]);"
         "await oa.load(fs.readFileSync(process.argv[2]));"
         "if (oa.add(2n, 3n) !== 5n || oa.concat(['a', 'b']) !== 'ab') throw new Error('the browser facade answered wrongly');"
+        # The module's bytes as an ArrayBuffer from another realm, which `instanceof ArrayBuffer` refuses and `fetch` would read as a string.
+        "const vm = await import('node:vm'); const foreign = vm.runInNewContext('new Uint8Array(bytes).buffer', { bytes: fs.readFileSync(process.argv[2]) });"
+        "await oa.load(foreign);"
+        "if (oa.add(1n, 1n) !== 2n) throw new Error('the browser facade answered wrongly after loading an ArrayBuffer from another realm');"
     )
     subprocess.run(["node", "--input-type=module", "-e", probe, (web / "index.mjs").as_uri(), str(web / "oa.wasm")], check=True)
     print("host_mismatch: the browser facade loads from bytes with no fetch, Response or Request")
