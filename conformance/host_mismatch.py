@@ -76,6 +76,10 @@ def raw_call_arguments(dist):
         "refuses([0, 8, 2, 0, 0, 0, 1, 0, 0, 0, 97, 3, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 97, 3, 2, 0, 0, 0, 0, 0, 0, 0], 'a repeated map key');"
         "refuses([0, 5, 1, 0, 0, 0, 128], 'invalid UTF-8 in a string');"
         "refuses([0, 8, 1, 0, 0, 0, 1, 0, 0, 0, 128, 3, 0, 0, 0, 0, 0, 0, 0, 0], 'invalid UTF-8 in a map key');"
+        # A subclass whose constructor takes other arguments: a copy built through the subclass (as `subarray` does) holds other bytes, which the typed byte functions must not send.
+        "class Packet extends Uint8Array { constructor(...args) { super(args.length === 0 ? [1, 2, 3, 4] : 4); } }"
+        "const fromPacket = oa.echo(new Packet());"
+        "if (!same(fromPacket, [1, 2, 3, 4])) throw new Error('echo sent other bytes for a Uint8Array subclass with its own constructor: ' + Array.from(fromPacket));"
         "class Narrow extends Uint8Array { get byteLength() { return 4; } }"
         "if (oa.decodeResponse(new Narrow([0, 5, 3, 0, 0, 0, 97, 98, 99])) !== 'abc') throw new Error('decodeResponse read a subclass byteLength');"
         "const foreign = vm.runInNewContext('new Map([[\\'a\\', 1n]])');"

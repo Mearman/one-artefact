@@ -167,8 +167,12 @@ def corpus():
         frames.append((4, bytes(truncated)))
     for levels in (63, 64, 65):
         frames.append((4, bytes([7, 1, 0, 0, 0] * levels + [0])))
-    frames.append((4, bytes([7]) + struct.pack("<I", 1 << 22) + bytes(1 << 22)))
-    frames.append((4, bytes([7]) + struct.pack("<I", (1 << 22) + 1) + bytes((1 << 22) + 1)))
+    # Maps count towards the depth limit as lists do.
+    for levels in (63, 64, 65):
+        frames.append((4, bytes.fromhex("08010000000100000061") * levels + bytes([0])))
+    # A list counts as one value and each item as another, so a list of 2^22 - 1 nulls holds exactly the value limit, which is decoded, and one more item is past it.
+    for items in ((1 << 22) - 1, 1 << 22, (1 << 22) + 1):
+        frames.append((4, bytes([7]) + struct.pack("<I", items) + bytes(items)))
     # A map with a repeated key, which the decoder refuses.
     frames.append((4, bytes.fromhex("0701000000080200000001000000610301000000000000000100000061030200000000000000")))
     # A string or bytes length near 2^32: adding it to the read position overflows a 32-bit address and not a 64-bit one, so a decoder that adds before comparing answers differently on wasm32 and on a 64-bit host.

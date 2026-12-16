@@ -1257,6 +1257,32 @@
    }
   },
   {
+   "name": "echo map nesting at the depth limit",
+   "op": "echo",
+   "args": [
+    {
+     "nested_map": 64
+    }
+   ],
+   "expect": {
+    "ok": {
+     "nested_map": 64
+    }
+   }
+  },
+  {
+   "name": "echo map nesting beyond the depth limit is Limit in the facade",
+   "op": "echo",
+   "args": [
+    {
+     "nested_map": 65
+    }
+   ],
+   "expect": {
+    "error": "Limit"
+   }
+  },
+  {
    "name": "concat of an empty packed list is the empty string",
    "raw": {
     "op": 2,

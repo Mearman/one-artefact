@@ -33,6 +33,11 @@ def to_value(tagged):
         return bytes.fromhex(body["hex"]) * body["count"]
     if tag == "range_ints":
         return list(range(body))
+    if tag == "nested_map":
+        value = {}
+        for _ in range(body - 1):
+            value = {"k": value}
+        return value
     if tag == "nested":
         value = []
         for _ in range(body - 1):
