@@ -30,6 +30,13 @@ jobs:
           python-version: '3.x'
       - name: install Binaryen
         run: npm install --global binaryen
+      - name: install browsers
+        if: runner.os == 'Linux'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browsers" playwright
+          "$RUNNER_TEMP/browsers/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          echo "NODE_PATH=$RUNNER_TEMP/browsers/node_modules" >> "$GITHUB_ENV"
+          echo "OA_BROWSERS=chromium firefox webkit" >> "$GITHUB_ENV"
       - name: gate
         shell: bash
         run: sh scripts/gate.sh

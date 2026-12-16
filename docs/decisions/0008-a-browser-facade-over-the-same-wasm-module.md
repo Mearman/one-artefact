@@ -1,0 +1,20 @@
+# 0008: A browser facade over the same wasm module
+
+## Decision
+
+The generator emits a third facade, an ES module for browsers, from the same codec as the Node facade. It instantiates the same lowered wasm module, which has no imports. The caller awaits `load()` once, then calls the same typed functions. No bundler, polyfill or runtime package is needed.
+
+Requirements served: R6 (browsers and restricted hosts), R4 (no hand-written per-API glue), R10 (identical behaviour).
+
+## Evidence
+
+- The browser facade is generated, not written: the Node and browser facades are built from one codec template, and each differs only in the few lines that obtain and call the wasm instance.
+- `conformance/run_web.js` serves the built package and the shared case file over HTTP and runs every case in real engines through Playwright. CI runs it in Chromium, Firefox and WebKit, and all 44 cases pass in each. The gate fails if any case fails or the facade fails to load.
+- The same cases pass on the native module from Python and Node, and on the wasm module from Node, so the browser is a fourth backend that the one suite covers.
+- Native code cannot load in a browser, so wasm is the only in-process route there. A hosted service over HTTP or a WebSocket is the other route, which this repository does not evaluate (see [architecture](../architecture.md)).
+
+## Rejected alternatives
+
+- **wasm-bindgen for the browser.** It generates glue specific to that one language and would be a second facade to keep equal to the generated ones.
+- **A hosted service called over the network.** It adds a network round trip to every call, and it is a deployment the consumer must run. It remains the route for a core that cannot be built to wasm.
+- **Bundling the wasm into the JavaScript as text.** It grows the script by a third and delays the first call until the whole script parses. A separate file lets the browser cache and compile it streaming.

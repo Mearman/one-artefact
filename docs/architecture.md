@@ -5,6 +5,7 @@
 ```
 schema/api.json -> gen/generate.py -> Python facade   (dist/python/oa)
                                    -> Node facade     (dist/node/oa)
+                                   -> browser facade  (dist/web/oa)
 
 crates/core   the operations, the value model and the codec (Rust)
 crates/native one shared library: Python extension and Node addon at once
@@ -21,15 +22,15 @@ The file links against neither host. Each host function it needs is looked up by
 
 ## The wasm module
 
-The same core is built to wasm with a plain C ABI over linear memory: allocate, call, read the result length, free. The compiler's output uses instructions that older engines reject, so the build lowers it to the 1.0 instruction set with Binaryen ([decision 0003](decisions/0003-wasm-lowered-to-the-1-0-instruction-set.md)). The Node facade uses it when the native file cannot be loaded.
+The same core is built to wasm with a plain C ABI over linear memory: allocate, call, read the result length, free. The compiler's output uses instructions that older engines reject, so the build lowers it to the 1.0 instruction set with Binaryen ([decision 0003](decisions/0003-wasm-lowered-to-the-1-0-instruction-set.md)). The Node facade uses it when the native file cannot be loaded, and the browser facade always uses it ([decision 0008](decisions/0008-a-browser-facade-over-the-same-wasm-module.md)).
 
 ## The facades
 
-`gen/generate.py` reads `schema/api.json` and emits, for each language, one typed function per operation, one error class per schema error, and type declarations. The codec and the error mapping are written once, in `gen/templates`, and do not change when an operation is added. Operations whose parameters and result are all integers are framed without the generic codec ([decision 0004](decisions/0004-generate-facades-and-specialise-the-integer-path.md)).
+`gen/generate.py` reads `schema/api.json` and emits, for each of Python, Node and the browser, one typed function per operation, one error class per schema error, and type declarations. The codec and the error mapping are written once, in `gen/templates`, and do not change when an operation is added. Operations whose parameters and result are all integers are framed without the generic codec ([decision 0004](decisions/0004-generate-facades-and-specialise-the-integer-path.md)).
 
 ## What is not evaluated
 
-- **Browsers.** The wasm module runs in Node here. No browser loads it in CI, and no browser facade is generated.
+- **Browsers beyond Chromium, Firefox and WebKit,** and browsers older than the ones CI installs. Workers, service workers and bundlers are not exercised; the facade is loaded from a page as an ES module.
 - **Python without a native file.** There is no wasm backend for Python, because running wasm from Python needs a third-party runtime, which the architecture rules out for the consumer. A platform with no built file has no Python backend.
 - **Platforms outside the CI matrix.** Linux on 32-bit and on ARM, musl, and Alpine are not built or run. macOS runs on the architecture of the CI runner only.
 - **Python without the GIL, and Python subinterpreters.** The module is written for the stable ABI of a GIL build.

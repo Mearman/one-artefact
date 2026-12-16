@@ -11,3 +11,5 @@ publish = false
 opt-level = 3
 lto = true
 codegen-units = 1
+# Nothing to strip (no debug info is emitted), and the default of stripping debug info makes rustc call rust-objcopy, which needs a toolchain component the README does not ask for.
+strip = "none"

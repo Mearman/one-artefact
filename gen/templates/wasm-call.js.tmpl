@@ -1,0 +1,21 @@
+// Calls the wasm module through its four-function ABI. `exports` is the instance's export object; the result is a function from an operation identifier and request bytes to a Uint8Array holding exactly the response.
+function wasmCaller(exports) {
+  return (op, payload) => {
+    const inPtr = exports.oa_alloc(payload.length);
+    new Uint8Array(exports.memory.buffer, inPtr, payload.length).set(payload);
+    const outPtr = exports.oa_call(op, inPtr, payload.length);
+    const outLen = exports.oa_result_len();
+    const response = new Uint8Array(exports.memory.buffer, outPtr, outLen).slice();
+    exports.oa_free(inPtr, payload.length);
+    exports.oa_free(outPtr, outLen);
+    return response;
+  };
+}
+
+// Reads a little-endian signed 64-bit integer through one reused scratch array, because constructing a DataView over each response costs more than the read.
+const scratchBytes = new Uint8Array(8);
+const scratchView = new DataView(scratchBytes.buffer);
+function readInt64FromBytes(response, offset) {
+  for (let i = 0; i < 8; i++) scratchBytes[i] = response[offset + i];
+  return scratchView.getBigInt64(0, true);
+}

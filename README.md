@@ -10,7 +10,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 
 ## Prerequisites
 
-- Rust (stable) with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
+- Rust (stable, installed with [rustup](https://rustup.rs)) with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
 - Python 3.8 or later, and Node 10 or later, to run the built packages
 - [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
 - A POSIX shell for `scripts/gate.sh` (Git Bash on Windows)
@@ -21,14 +21,14 @@ Library authors who ship a native-speed core to more than one language ecosystem
 python3 scripts/build.py
 ```
 
-This writes two packages under `dist/`: `dist/python/oa` and `dist/node/oa`. Use them straight from there.
+Run it from the repository root. It writes three packages under `dist/`: `dist/python/oa`, `dist/node/oa` and `dist/web/oa` (an ES module for browsers: `await load()` once, then call the same functions). Use them straight from there.
 
 ```sh
 PYTHONPATH=dist/python python3 -c "import oa; print(oa.add(2, 3))"
 node -e "const oa = require('./dist/node/oa'); console.log(oa.add(2n, 3n), oa.backend)"
 ```
 
-Both print `5`; Node also prints which backend answered (`native`, or `wasm` when the native file cannot be loaded or `OA_BACKEND=wasm` is set). Integers are Python `int` and Node `bigint`, so every 64-bit value survives the boundary exactly.
+Python prints `5`. Node prints `5n native`: the result is a `bigint`, which `console.log` shows with an `n`, followed by the backend that answered (`wasm` when the native file cannot be loaded or `OA_BACKEND=wasm` is set). Integers are Python `int` and Node `bigint`, so every 64-bit value survives the boundary exactly. The build ends with a line naming the three packages it wrote.
 
 The operations come from `schema/api.json`. Add an entry there, implement it in `crates/core/src/ops.rs`, rebuild, and both facades gain a typed function for it.
 
@@ -38,7 +38,7 @@ The operations come from `schema/api.json`. Add an entry there, implement it in 
 sh scripts/gate.sh
 ```
 
-The gate checks the documents, formats and lints the Rust, runs its unit tests, builds everything and runs one conformance suite against every backend. CI runs the same script on Linux, macOS and Windows, then runs the conformance suite on a matrix of older and newer Python and Node releases.
+The gate checks the documents, formats and lints the Rust, runs its unit tests, builds everything and runs one conformance suite against every backend. Its first experiment prints a line `resolved at link time FAILED` for Python: that is the expected result, which [decision 0001](docs/decisions/0001-one-file-resolving-host-functions-at-run-time.md) explains, and the gate still exits 0. Browser conformance runs only where `OA_BROWSERS` names the engines. CI runs the same script on Linux, macOS and Windows, then runs the conformance suite on a matrix of older and newer Python and Node releases.
 
 ```sh
 python3 bench/bench.py dist/python
