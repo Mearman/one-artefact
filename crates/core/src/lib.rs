@@ -60,22 +60,21 @@ pub fn handle(op: u32, input: &[u8]) -> Vec<u8> {
         Ok(result) => result,
         Err(_) => Err(Error::new(Code::Domain, "internal failure")),
     };
-    let mut out = Vec::new();
-    match result {
-        Ok(value) => {
-            out.push(0);
-            wire::encode(&value, &mut out);
-        }
-        Err(error) => {
-            out.push(1);
-            let value = Value::List(vec![
-                Value::Int(error.code as i64),
-                Value::Str(error.message),
-            ]);
-            wire::encode(&value, &mut out);
-        }
-    }
-    out
+    // An error response is small, so only a success can fail to encode, and then it becomes an error response.
+    let encoded = result.and_then(|value| {
+        let mut out = vec![0];
+        wire::encode(&value, &mut out)?;
+        Ok(out)
+    });
+    encoded.unwrap_or_else(|error| {
+        let mut out = vec![1];
+        let value = Value::List(vec![
+            Value::Int(error.code as i64),
+            Value::Str(error.message),
+        ]);
+        wire::encode(&value, &mut out).expect("an error response is short enough to encode");
+        out
+    })
 }
 
 fn run(op: u32, input: &[u8]) -> Result<Value, Error> {

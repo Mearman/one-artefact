@@ -17,7 +17,9 @@ const FLOATS: u8 = 9;
 pub const MAX_DEPTH: usize = 64;
 
 /// Appends the encoding of `value`.
-pub fn encode(value: &Value, out: &mut Vec<u8>) {
+///
+/// Fails with `Limit` when a string, byte string, list or map is longer than a 32-bit length can describe, so that a long value is never silently truncated.
+pub fn encode(value: &Value, out: &mut Vec<u8>) -> Result<(), Error> {
     match value {
         Value::Null => out.push(NULL),
         Value::Bool(false) => out.push(FALSE),
@@ -38,38 +40,39 @@ pub fn encode(value: &Value, out: &mut Vec<u8>) {
         }
         Value::Str(s) => {
             out.push(STR);
-            put_len(s.len(), out);
+            put_len(s.len(), out)?;
             out.extend_from_slice(s.as_bytes());
         }
         Value::Bytes(b) => {
             out.push(BYTES);
-            put_len(b.len(), out);
+            put_len(b.len(), out)?;
             out.extend_from_slice(b);
         }
         Value::List(items) => {
             out.push(LIST);
-            put_len(items.len(), out);
+            put_len(items.len(), out)?;
             for item in items {
-                encode(item, out);
+                encode(item, out)?;
             }
         }
         Value::Floats(values) => {
             out.push(FLOATS);
-            put_len(values.len(), out);
+            put_len(values.len(), out)?;
             for x in values {
                 out.extend_from_slice(&canonical_bits(*x).to_le_bytes());
             }
         }
         Value::Map(entries) => {
             out.push(MAP);
-            put_len(entries.len(), out);
+            put_len(entries.len(), out)?;
             for (key, item) in entries {
-                put_len(key.len(), out);
+                put_len(key.len(), out)?;
                 out.extend_from_slice(key.as_bytes());
-                encode(item, out);
+                encode(item, out)?;
             }
         }
     }
+    Ok(())
 }
 
 /// Every NaN is written as one canonical bit pattern so that backends agree byte for byte.
@@ -81,9 +84,11 @@ fn canonical_bits(x: f64) -> u64 {
     }
 }
 
-fn put_len(len: usize, out: &mut Vec<u8>) {
-    // A length above u32::MAX cannot be produced by a request the decoder accepted, so truncation is unreachable from the wire.
-    out.extend_from_slice(&(len as u32).to_le_bytes());
+fn put_len(len: usize, out: &mut Vec<u8>) -> Result<(), Error> {
+    let len = u32::try_from(len)
+        .map_err(|_| Error::new(Code::Limit, "value too long for the wire format"))?;
+    out.extend_from_slice(&len.to_le_bytes());
+    Ok(())
 }
 
 /// Decodes exactly one value and rejects trailing bytes.
@@ -217,7 +222,7 @@ mod tests {
             Value::Map(vec![("k".into(), Value::List(vec![]))]),
         ]);
         let mut out = Vec::new();
-        encode(&value, &mut out);
+        encode(&value, &mut out).unwrap();
         assert_eq!(decode(&out).unwrap(), value);
     }
 
@@ -225,7 +230,7 @@ mod tests {
     fn packed_floats_round_trip_and_canonicalise_nan() {
         let value = Value::Floats(vec![1.5, f64::from_bits(0x7ff8_0000_0000_0001), -0.0]);
         let mut out = Vec::new();
-        encode(&value, &mut out);
+        encode(&value, &mut out).unwrap();
         assert_eq!(out.len(), 1 + 4 + 3 * 8);
         let Value::Floats(back) = decode(&out).unwrap() else {
             panic!("not floats")
@@ -251,8 +256,8 @@ mod tests {
     fn every_nan_encodes_identically() {
         let mut a = Vec::new();
         let mut b = Vec::new();
-        encode(&Value::Float(f64::NAN), &mut a);
-        encode(&Value::Float(f64::from_bits(0x7ff8_0000_0000_0001)), &mut b);
+        encode(&Value::Float(f64::NAN), &mut a).unwrap();
+        encode(&Value::Float(f64::from_bits(0x7ff8_0000_0000_0001)), &mut b).unwrap();
         assert_eq!(a, b);
     }
 
@@ -294,6 +299,15 @@ mod tests {
         }
         input.resize(total, 0);
         assert_eq!(decode(&input).unwrap_err().code, Code::Limit);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_length_beyond_32_bits_is_an_error_not_a_truncation() {
+        let mut out = Vec::new();
+        assert!(put_len(u32::MAX as usize, &mut out).is_ok());
+        let error = put_len(u32::MAX as usize + 1, &mut out).unwrap_err();
+        assert_eq!(error.code, Code::Limit);
     }
 
     #[test]
