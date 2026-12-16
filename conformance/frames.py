@@ -7,11 +7,15 @@ Usage:
 A frame is an operation identifier and request bytes. The corpus holds well-formed requests for every operation, requests with wrong argument shapes, and mutations of both (flipped bytes, truncation, appended bytes and pure noise). Every backend must answer every frame with a well-formed response and without crashing, and every backend must produce the same bytes, so the digests of all backends must be equal. conformance/frames.js prints the digest for the Node backends, and scripts/gate.sh compares them.
 """
 import hashlib
+import json
 import struct
 import sys
+from pathlib import Path
 
 MASK = (1 << 64) - 1
-OPERATIONS = 8
+SCHEMA = json.loads((Path(__file__).resolve().parent.parent / "schema" / "api.json").read_text(encoding="utf-8"))
+# Every operation the schema defines, plus two identifiers it does not, so the unknown-operation path is exercised.
+OPERATIONS = max(op["id"] for op in SCHEMA["operations"]) + 3
 FRAMES = 6000
 
 
@@ -156,6 +160,13 @@ def corpus():
     frames.append((4, nested))
     frames.append((4, bytes([7, 1, 0, 0, 0, 7, 0xFF, 0xFF, 0xFF, 0xFF])))
     frames.append((1, bytes([7, 1, 0, 0, 0, 9, 0xFF, 0xFF, 0xFF, 0x7F])))
+    # Every nesting level declares nearly all of the remaining bytes as its count. A decoder that reserves memory from declared counts needs gigabytes for this, which traps a wasm instance.
+    total = 4 << 20
+    hostile = bytearray()
+    for level in range(66):
+        hostile += bytes([7]) + struct.pack("<I", total - 5 * (level + 1))
+    hostile += bytes(total - len(hostile))
+    frames.append((4, bytes(hostile)))
     return frames
 
 
@@ -179,7 +190,7 @@ def read(path):
 
 
 def check_response(response):
-    """A response is a status byte and one value whose bytes are all consumed; status 1 carries an error code and message."""
+    """Only the status byte is checked here. That every backend returns the same bytes, which the digests compare, is what shows the rest of the response is right."""
     if len(response) < 1 or response[0] not in (0, 1):
         raise AssertionError("response does not start with a status byte")
 

@@ -5,6 +5,7 @@ dist/python/oa, dist/node/oa and dist/web/oa are the consumer packages. The nati
 
 Usage: build.py
 """
+import json
 import shutil
 import subprocess
 import sys
@@ -18,9 +19,15 @@ def run(*command):
     subprocess.run(command, cwd=ROOT, check=True)
 
 
+def target_directory():
+    """Cargo's target directory, wherever CARGO_TARGET_DIR or the cargo configuration put it."""
+    metadata = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=ROOT, check=True, capture_output=True, text=True)
+    return Path(json.loads(metadata.stdout)["target_directory"])
+
+
 def native_library():
     names = {"linux": "liboa_native.so", "darwin": "liboa_native.dylib", "win32": "oa_native.dll"}
-    return ROOT / "target" / "release" / names[sys.platform]
+    return target_directory() / "release" / names[sys.platform]
 
 
 def lower_wasm(source, destination):
@@ -53,7 +60,7 @@ def main():
     shutil.copyfile(native_library(), DIST / "python" / "oa" / python_name)
     shutil.copyfile(native_library(), DIST / "node" / "oa" / "_oa_native.node")
     lower_wasm(
-        ROOT / "target" / "wasm32-unknown-unknown" / "release" / "oa_wasm.wasm",
+        target_directory() / "wasm32-unknown-unknown" / "release" / "oa_wasm.wasm",
         DIST / "node" / "oa" / "oa.wasm",
     )
     shutil.copyfile(DIST / "node" / "oa" / "oa.wasm", DIST / "web" / "oa" / "oa.wasm")

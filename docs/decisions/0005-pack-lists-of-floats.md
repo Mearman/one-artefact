@@ -8,7 +8,7 @@ Requirements served: R2 (native speed), R10 (identical behaviour).
 
 ## Evidence
 
-Summing a list of floats through the Python facade cost, relative to `sum()` over the same list in Python, about 48, 72 and 89 times for 10, 1,000 and 100,000 elements before the change, and about 9, 6 and 4 times after. Through the Node native facade, relative to `reduce()` over the same array, the cost at 100,000 elements is about 0.2 of the in-language loop after the change, so the boundary is faster than the loop it replaces once the array is large enough ([measurements](../measurements.md)). The conformance suite passes on all three backends with the packed form, and the unit tests cover a packed block whose declared count exceeds its input and NaN canonicalisation inside a packed block.
+`bench/bench.py` prints the sum of a list of floats through the facade and the same sum framed with one tagged value per element, both as ratios to `sum()` over the list in Python ([measurements](../measurements.md)). Per-element framing costs more at every size above a handful of elements, and the gap is largest at 1,000 elements and above. Through Node, the 100,000-float sum costs a small multiple of a plain loop, since the call crosses the boundary and encodes the array once. The conformance suite passes on all backends with the packed form, and the unit tests cover a packed block whose declared count exceeds its input and NaN canonicalisation inside a packed block.
 
 ## Rejected alternatives
 

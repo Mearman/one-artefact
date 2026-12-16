@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares referencing host functions at link time with resolving them at run time.
 
-Usage: link_time.py Builds experiments/probe.c twice, once with the host functions as ordinary undefined symbols and once with every host function looked up by name when it is first needed, and imports each build from Python and from Node. It prints one line per build and host, and exits 1 unless every run-time-resolved import succeeds. The link-time build's results are reported, not asserted, because they differ by platform and loader.
+Usage: link_time.py Builds experiments/probe.c twice, once with the host functions as ordinary undefined symbols and once with every host function looked up by name when it is first needed, and imports each build from Python and from Node. It prints one line per build and host, and exits 1 unless each outcome is the documented one: both hosts load the run-time-resolved build, and the link-time build loads in Node but not in Python. It needs a POSIX C compiler and is not run on Windows.
 """
 import shutil
 import subprocess
@@ -30,10 +30,13 @@ def build(compiler, directory, name, extra):
 
 
 def main():
-    compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
-    if sys.platform == "win32" or compiler is None:
-        print("link_time: skipped: needs a POSIX C compiler")
+    if sys.platform == "win32":
+        print("link_time: not run on Windows: the experiment builds with a POSIX C compiler")
         return 0
+    compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if compiler is None:
+        print("link_time: no C compiler (cc, gcc or clang) found, and the experiment needs one")
+        return 1
     failures = 0
     with tempfile.TemporaryDirectory() as work:
         directory = Path(work)
@@ -48,7 +51,11 @@ def main():
             for host, result in (("python", python), ("node", node)):
                 outcome = "ok" if result.returncode == 0 else "FAILED: " + last_line(result.stderr)
                 print("%-9s resolved at %-9s %s" % (host, variant, outcome))
-                if variant == "run time" and result.returncode != 0:
+                # The documented outcome (decision 0001): resolved at run time, both hosts load it. Resolved at link time, Python refuses a file that names the other host's functions and Node does not. A change in either direction means the decision's evidence has changed.
+                loads = result.returncode == 0
+                expected = variant == "run time" or host == "node"
+                if loads != expected:
+                    print("link_time: unexpected outcome for %s resolved at %s" % (host, variant))
                     failures += 1
     return 1 if failures else 0
 
