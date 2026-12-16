@@ -13,7 +13,8 @@ _unpack_i64 = struct.Struct("<q").unpack_from
 
 
 def _is_int(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
+    kind = type(value)
+    return issubclass(kind, int) and kind is not bool
 
 
 class OaError(Exception):
@@ -29,7 +30,7 @@ class OaError(Exception):
 _CLASSES = {@@CLASS_TABLE@@}
 
 
-# Values are read through the built-in types' own methods, never the argument's, because a subclass may override an operation (encode, a comparison) so that it disagrees with the value it holds, and what is checked must be what is written.
+# The type of an argument is its real type, never its `__class__` attribute (which an object can set to pass `isinstance`), and values are read through the built-in types' own methods, never the argument's, because a subclass may override an operation (encode, a comparison) so that it disagrees with the value it holds, and what is checked must be what is written.
 def _utf8(text: str) -> bytes:
     try:
         return str.encode(text, "utf-8")
@@ -57,7 +58,7 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
     if kind == "any":
         _enc_any(out, value, depth)
     elif kind == "i64":
-        if isinstance(value, bool) or not isinstance(value, int):
+        if type(value) is bool or not issubclass(type(value), int):
             raise TypeError("expected int")
         value = int.__index__(value)
         if not -(1 << 63) <= value < (1 << 63):
@@ -66,37 +67,37 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
         out += struct.pack("<q", value)
     elif kind == "f64":
         # Only a float: an int is a different value in the other facades, which have no implicit conversion either.
-        if not isinstance(value, float):
+        if not issubclass(type(value), float):
             raise TypeError("expected float")
         _enc_float(out, value)
     elif kind == "string":
-        if not isinstance(value, str):
+        if not issubclass(type(value), str):
             raise TypeError("expected str")
         raw = _utf8(value)
         out.append(5)
         _put_len(out, len(raw))
         out += raw
     elif kind == "bytes":
-        if not isinstance(value, (bytes, bytearray, memoryview)):
+        if not issubclass(type(value), (bytes, bytearray, memoryview)):
             raise TypeError("expected bytes")
         # A bytes or bytearray is read through its own type's slicing and not memoryview(), which since Python 3.12 calls a __buffer__ method a subclass can define; a memoryview cannot be subclassed, and its length is in bytes whatever its element type.
-        if isinstance(value, bytes):
+        if issubclass(type(value), bytes):
             raw = bytes.__getitem__(value, slice(None))
-        elif isinstance(value, bytearray):
+        elif issubclass(type(value), bytearray):
             raw = value if type(value) is bytearray else bytearray.__getitem__(value, slice(None))
         else:
             raw = memoryview(value).cast("B")
         out.append(6)
-        _put_len(out, raw.nbytes if isinstance(raw, memoryview) else len(raw))
+        _put_len(out, raw.nbytes if type(raw) is memoryview else len(raw))
         out += raw
-    elif kind == "list" and not isinstance(value, (list, tuple)):
+    elif kind == "list" and not issubclass(type(value), (list, tuple)):
         raise TypeError("expected a list")
     elif kind == "list" and t[1] == ("f64",):
         # A list of floats travels packed, so a numeric array is written as one block instead of one tagged value per element.
         # A subclass of float (a numpy float64, for instance) is accepted, as it is for a single float; the type test is a set lookup first so that the common list of plain floats pays for no per-element call.
         # The items are read once into a list that is both checked and packed, because a list subclass can iterate differently from how array() reads it, and what is checked must be what is written.
         items = list(value)
-        if not set(map(type, items)) <= {float} and not all(isinstance(x, float) for x in items):
+        if not set(map(type, items)) <= {float} and not all(issubclass(type(x), float) for x in items):
             raise TypeError("expected a list of floats")
         packed = array("d", items)
         if _BIG_ENDIAN:
@@ -138,15 +139,15 @@ def _enc_any(out: bytearray, value: Any, depth: int = 1) -> None:
         out.append(2)
     elif value is False:
         out.append(1)
-    elif isinstance(value, int):
+    elif issubclass(type(value), int):
         _enc(out, value, ("i64",))
-    elif isinstance(value, float):
+    elif issubclass(type(value), float):
         _enc_float(out, value)
-    elif isinstance(value, str):
+    elif issubclass(type(value), str):
         _enc(out, value, ("string",))
-    elif isinstance(value, (bytes, bytearray, memoryview)):
+    elif issubclass(type(value), (bytes, bytearray, memoryview)):
         _enc(out, value, ("bytes",))
-    elif isinstance(value, (list, tuple)):
+    elif issubclass(type(value), (list, tuple)):
         out.append(7)
         at = len(out)
         out += b"\0\0\0\0"
@@ -155,13 +156,13 @@ def _enc_any(out: bytearray, value: Any, depth: int = 1) -> None:
             _enc_any(out, item, depth + 1)
             count += 1
         _patch_len(out, at, count)
-    elif isinstance(value, dict):
+    elif issubclass(type(value), dict):
         out.append(8)
         at = len(out)
         out += b"\0\0\0\0"
         count = 0
         for key, item in value.items():
-            if not isinstance(key, str):
+            if not issubclass(type(key), str):
                 raise TypeError("map keys must be str")
             raw = _utf8(key)
             _put_len(out, len(raw))
