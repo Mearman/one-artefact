@@ -8,7 +8,7 @@ Requirements served: R2 (native speed), R4 (no hand-written per-API glue), R10 (
 
 ## Evidence
 
-`bench/bench.py` prints the facade `add` and the same operation through the generic codec as ratios to an empty Python call, and the raw native call with a prebuilt request ([measurements](../measurements.md)). The generic path costs a multiple of the specialised one, and most of the generic call is outside the native call, so the codec and not the boundary was the cost. The conformance suite and the frame corpus pass on every backend, so the specialised path returns the same bytes as the generic one.
+`bench/bench.py` prints the facade `add` and the same operation through the generic codec as ratios to an empty Python call, and the raw native call with a prebuilt request ([measurements](../measurements.md)). The generic path costs a multiple of the specialised one, and most of the generic call is outside the native call, so the codec and not the boundary was the cost. The Python conformance run compares the specialised `add` with the same operation through the generic codec on boundary values and requires equal results, and every conformance case passes on every backend.
 
 ## Rejected alternatives
 

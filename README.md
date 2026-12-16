@@ -2,7 +2,7 @@
 
 One Rust core and one schema, shipped to Python and Node from a single compiled file, with a wasm build of the same core and typed facades generated for each language. The repository holds the architecture, a working reference implementation and the measurements that justify each design decision.
 
-The aim is that a library author writes the core once, in one language, and every ecosystem imports it with that ecosystem's own import statement: no loader code in the consumer, no third-party runtime dependency in the consumer, no hand-written binding per language.
+The aim is that a library author writes the core once, in one language, and every ecosystem imports it with that ecosystem's own import statement (a browser adds one `await load()` to fetch the wasm module): no loader code in the consumer beyond that, no third-party runtime dependency in the consumer, no hand-written binding per language.
 
 ## Who it is for
 

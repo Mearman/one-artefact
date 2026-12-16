@@ -31,6 +31,9 @@ The same core is built to wasm with a plain C ABI over linear memory: allocate, 
 ## What is not evaluated
 
 - **Browsers beyond Chromium, Firefox and WebKit,** and browsers older than the ones CI installs. Workers, service workers and bundlers are not exercised; the facade is loaded from a page as an ES module.
+- **A hosted service.** A core that cannot be built to wasm or native could be reached over HTTP or a WebSocket. Nothing here builds or measures that route.
+- **Values near the limits of the wire format and of 32-bit wasm memory.** A length is 32 bits, and a value longer than that is refused with a `Limit` error by the core and by both facades. A wasm instance has 32-bit linear memory, so a request of around a gigabyte can exhaust it, which traps and surfaces in JavaScript as a `WebAssembly.RuntimeError` and not as the library's own error; the request buffer is released and the instance should be discarded. The native backend has no such limit. Neither limit is exercised by CI because the inputs need several gigabytes.
+- **A Windows host with more than one Python installation.** The native module resolves the Python functions from the interpreter library already loaded in the process (never from the search path), and the CI runs one interpreter per job.
 - **Python without a native file.** There is no wasm backend for Python, because running wasm from Python needs a third-party runtime, which the architecture rules out for the consumer. A platform with no built file has no Python backend.
 - **Platforms outside the CI matrix.** Linux on 32-bit and on ARM, musl, and Alpine are not built or run. macOS runs on the architecture of the CI runner only.
 - **Python without the GIL, and Python subinterpreters.** The module is written for the stable ABI of a GIL build.

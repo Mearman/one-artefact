@@ -22,7 +22,7 @@ The baseline for a call is an empty Python function call. The baseline for a pay
 | the same `add` through the generic codec | 26 |
 | share of a facade `add` spent outside the native call | 0.65 |
 | echo 1 KiB of bytes | 19 |
-| echo 64 KiB of bytes | 32 |
+| echo 64 KiB of bytes | 30 to 60 |
 | echo 4 MiB of bytes | 60 to 70 |
 | sum 10, 1,000 and 100,000 floats through the facade | 14, 6.7 and 6.5 |
 | the same sums with one tagged value per element | 14 to 16, 22 and 22 |
@@ -39,10 +39,10 @@ The baseline for a call is adding two `bigint` values in JavaScript. The baselin
 | --- | --- | --- |
 | raw call returning a new Buffer, request prebuilt | 730 | not applicable |
 | raw call into a caller-owned buffer, request prebuilt | 75 | not applicable |
-| generated facade, `add` | 77 | 160 |
+| generated facade, `add` | 77 to 88 | 160 to 170 |
 | echo 1 KiB | 5 to 11 | 5 to 10 |
 | echo 64 KiB | 5 | 23 to 26 |
-| echo 4 MiB | 10 | 41 |
+| echo 4 MiB | 10 | 25 to 41 |
 | sum 1,000 floats | 4.4 | 7.6 |
 | sum 100,000 floats | 3.0 | 6.0 |
 
