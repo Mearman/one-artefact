@@ -5,7 +5,11 @@ The generator reads only the schema. Everything it emits is either per-operation
 
 Usage: generate.py <schema.json> <output directory> The output directory receives python/oa, node/oa and web/oa.
 """
+import ast
+import builtins
 import json
+import keyword
+import re
 import sys
 from pathlib import Path
 
@@ -42,9 +46,92 @@ def js_type_literal(t):
     return "[%s]" % ", ".join(json.dumps(part) if isinstance(part, str) else js_type_literal(part) for part in t)
 
 
+JS_RESERVED = set(
+    "await break case catch class const continue debugger default delete do else enum export extends false finally for function if implements import in "
+    "instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield "
+    "arguments eval async of undefined NaN Infinity".split()
+)
+# Globals the JavaScript templates use: a schema name that shadowed one would break the template.
+JS_GLOBALS = set(
+    "Map Uint8Array DataView Float64Array Uint16Array ArrayBuffer BigInt Number Array Object Error TypeError RangeError TextEncoder TextDecoder Buffer "
+    "WebAssembly URL Response Request fetch process require module exports console Math JSON String Symbol Promise".split()
+)
+IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+
+
+def python_top_level_names(source):
+    names = set()
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update((a.asname or a.name).split(".")[0] for a in node.names)
+    return names
+
+
+def javascript_top_level_names(source):
+    return set(re.findall(r"^(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)", source, re.MULTILINE))
+
+
+def reserved_names():
+    """Every name a schema identifier must avoid: the language's keywords and builtins and each top-level name the templates define, read from the templates so the list cannot drift."""
+    templates = HERE / "templates"
+    python = python_top_level_names((templates / "python.py.tmpl").read_text(encoding="utf-8").replace("@@", "_"))
+    javascript = set()
+    for name in ("js-codec.js.tmpl", "wasm-call.js.tmpl", "node.js.tmpl", "web.mjs.tmpl"):
+        javascript |= javascript_top_level_names((templates / name).read_text(encoding="utf-8"))
+    return set(keyword.kwlist) | set(dir(builtins)) | python | JS_RESERVED | JS_GLOBALS | javascript | {"backend", "rawCall", "load"}
+
+
+def validate(schema):
+    """Rejects a schema whose names or documentation would make a facade invalid or shadow something it relies on."""
+    reserved = reserved_names()
+    problems = []
+
+    def check_name(kind, name):
+        if not IDENTIFIER.match(name):
+            problems.append("%s %r is not a letter followed by letters, digits and underscores" % (kind, name))
+        elif name in reserved:
+            problems.append("%s %r is reserved by a language or by the generated facades" % (kind, name))
+
+    def check_doc(kind, name, doc):
+        for bad in ('"""', "*/", "\\", "\n", "\r"):
+            if bad in doc:
+                problems.append("the documentation of %s %r contains %r" % (kind, name, bad))
+
+    seen = set()
+    for error in schema["errors"]:
+        check_name("error", error["name"])
+        check_doc("error", error["name"], error["doc"])
+        if error["name"] in seen:
+            problems.append("name %r is used twice" % error["name"])
+        seen.add(error["name"])
+    if len({e["code"] for e in schema["errors"]}) != len(schema["errors"]):
+        problems.append("two errors share a code")
+    if len({op["id"] for op in schema["operations"]}) != len(schema["operations"]):
+        problems.append("two operations share an id")
+    for op in schema["operations"]:
+        check_name("operation", op["name"])
+        check_doc("operation", op["name"], op["doc"])
+        if op["name"] in seen:
+            problems.append("name %r is used twice" % op["name"])
+        seen.add(op["name"])
+        parameters = [p["name"] for p in op["params"]]
+        for name in parameters:
+            check_name("parameter", name)
+        if len(set(parameters)) != len(parameters):
+            problems.append("operation %r repeats a parameter name" % op["name"])
+    if problems:
+        raise SystemExit("schema rejected:\n  " + "\n  ".join(problems))
+
+
 def is_integer_call(params, result):
-    """True when every parameter and the result are 64-bit integers, which the facades frame without the generic codec."""
-    return result == ("i64",) and all(t == ("i64",) for _, t in params)
+    """True when there is at least one parameter and every parameter and the result are 64-bit integers, which the facades frame without the generic codec."""
+    return bool(params) and result == ("i64",) and all(t == ("i64",) for _, t in params)
 
 
 def python_integer_function(op, params, signature, result):
@@ -55,30 +142,33 @@ def python_integer_function(op, params, signature, result):
         "_frame_%(name)s = struct.Struct(%(fmt)r).pack\n\n\n"
         'def %(name)s(%(signature)s) -> int:\n    """%(doc)s"""\n'
         '    if %(checks)s:\n        raise TypeError("expected int")\n'
-        "    response = _native_call(%(id)d, _frame_%(name)s(%(frame)s))\n"
-        "    if response[0] == 0:\n        return _unpack_i64(response, 2)[0]\n"
-        "    return _fail(response)\n"
+        "    try:\n        frame = _frame_%(name)s(%(frame)s)\n"
+        '    except struct.error:\n        raise OverflowError("integer out of 64-bit range") from None\n'
+        "    _response = _native_call(%(id)d, frame)\n"
+        "    if _response[0] == 0:\n        return _unpack_i64(_response, 2)[0]\n"
+        "    return _fail(_response)\n"
     ) % {"name": op["name"], "fmt": fmt, "signature": signature, "doc": op["doc"], "checks": checks, "id": op["id"], "frame": frame_values}
 
 
 def js_integer_function(op, params, names):
     size = 5 + 9 * len(params)
     sets = "\n".join(
-        "  frame_%s.setBigInt64(%d, checkInt(%s), true);" % (op["name"], 6 + 9 * i, name) for i, (name, _) in enumerate(params)
+        "  _frame_%s.setBigInt64(%d, checkInt(%s), true);" % (op["name"], 6 + 9 * i, name) for i, (name, _) in enumerate(params)
     )
-    tags = "\n".join("frame_%s_bytes[%d] = 3;" % (op["name"], 5 + 9 * i) for i in range(len(params)))
+    tags = "\n".join("_frame_%s_bytes[%d] = 3;" % (op["name"], 5 + 9 * i) for i in range(len(params)))
     return (
-        "const frame_%(name)s_bytes = new Uint8Array(%(size)d);\n"
-        "const frame_%(name)s = new DataView(frame_%(name)s_bytes.buffer);\n"
-        "frame_%(name)s_bytes[0] = 7;\nframe_%(name)s.setUint32(1, %(count)d, true);\n%(tags)s\n\n"
+        "const _frame_%(name)s_bytes = new Uint8Array(%(size)d);\n"
+        "const _frame_%(name)s = new DataView(_frame_%(name)s_bytes.buffer);\n"
+        "_frame_%(name)s_bytes[0] = 7;\n_frame_%(name)s.setUint32(1, %(count)d, true);\n%(tags)s\n\n"
         "/** %(doc)s */\nfunction %(name)s(%(names)s) {\n%(sets)s\n"
-        "  const response = rawCall(%(id)d, frame_%(name)s_bytes);\n"
-        "  if (response[0] === 0) return readInt64(response, 2);\n"
-        "  return fail(response);\n}\n"
+        "  const _response = rawCall(%(id)d, _frame_%(name)s_bytes);\n"
+        "  if (_response[0] === 0) return readInt64(_response, 2);\n"
+        "  return fail(_response);\n}\n"
     ) % {"name": op["name"], "size": size, "count": len(params), "tags": tags, "doc": op["doc"], "names": names, "sets": sets, "id": op["id"]}
 
 
 def generate(schema, out_dir):
+    validate(schema)
     errors = schema["errors"]
     operations = schema["operations"]
 

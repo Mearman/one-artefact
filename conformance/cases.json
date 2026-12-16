@@ -284,7 +284,7 @@
    }
   },
   {
-   "name": "sum of negative zeros keeps the sign",
+   "name": "sum of negative zeros is positive zero",
    "op": "sum_f64",
    "args": [
     {
@@ -367,20 +367,20 @@
     {
      "l": [
       {
-       "s": "hé"
+       "s": "h\u00e9"
       },
       {
-       "s": "こん"
+       "s": "\u3053\u3093"
       },
       {
-       "s": "😀"
+       "s": "\ud83d\ude00"
       }
      ]
     }
    ],
    "expect": {
     "ok": {
-     "s": "héこん😀"
+     "s": "h\u00e9\u3053\u3093\ud83d\ude00"
     }
    }
   },
@@ -594,12 +594,12 @@
    "op": "echo",
    "args": [
     {
-     "s": "naïve 😀"
+     "s": "na\u00efve \ud83d\ude00"
     }
    ],
    "expect": {
     "ok": {
-     "s": "naïve 😀"
+     "s": "na\u00efve \ud83d\ude00"
     }
    }
   },
@@ -680,26 +680,38 @@
    "op": "echo",
    "args": [
     {
-     "m": {
-      "z": {
-       "i": "1"
-      },
-      "a": {
-       "i": "2"
-      }
-     }
+     "m": [
+      [
+       "z",
+       {
+        "i": "1"
+       }
+      ],
+      [
+       "a",
+       {
+        "i": "2"
+       }
+      ]
+     ]
     }
    ],
    "expect": {
     "ok": {
-     "m": {
-      "z": {
-       "i": "1"
-      },
-      "a": {
-       "i": "2"
-      }
-     }
+     "m": [
+      [
+       "z",
+       {
+        "i": "1"
+       }
+      ],
+      [
+       "a",
+       {
+        "i": "2"
+       }
+      ]
+     ]
     }
    }
   },
@@ -708,34 +720,40 @@
    "op": "echo",
    "args": [
     {
-     "m": {
-      "k": {
-       "l": [
-        {
-         "m": {}
-        },
-        {
-         "b": "01"
-        }
-       ]
-      }
-     }
+     "m": [
+      [
+       "k",
+       {
+        "l": [
+         {
+          "m": []
+         },
+         {
+          "b": "01"
+         }
+        ]
+       }
+      ]
+     ]
     }
    ],
    "expect": {
     "ok": {
-     "m": {
-      "k": {
-       "l": [
-        {
-         "m": {}
-        },
-        {
-         "b": "01"
-        }
-       ]
-      }
-     }
+     "m": [
+      [
+       "k",
+       {
+        "l": [
+         {
+          "m": []
+         },
+         {
+          "b": "01"
+         }
+        ]
+       }
+      ]
+     ]
     }
    }
   },
@@ -771,6 +789,342 @@
     "ok": {
      "range_ints": 10000
     }
+   }
+  },
+  {
+   "name": "echo map with an integer-like key keeps insertion order",
+   "op": "echo",
+   "args": [
+    {
+     "m": [
+      [
+       "b",
+       {
+        "i": "1"
+       }
+      ],
+      [
+       "1",
+       {
+        "i": "2"
+       }
+      ],
+      [
+       "0",
+       {
+        "i": "3"
+       }
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "m": [
+      [
+       "b",
+       {
+        "i": "1"
+       }
+      ],
+      [
+       "1",
+       {
+        "i": "2"
+       }
+      ],
+      [
+       "0",
+       {
+        "i": "3"
+       }
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "echo map with a __proto__ key",
+   "op": "echo",
+   "args": [
+    {
+     "m": [
+      [
+       "__proto__",
+       {
+        "m": [
+         [
+          "x",
+          {
+           "i": "1"
+          }
+         ]
+        ]
+       }
+      ],
+      [
+       "a",
+       {
+        "i": "2"
+       }
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "m": [
+      [
+       "__proto__",
+       {
+        "m": [
+         [
+          "x",
+          {
+           "i": "1"
+          }
+         ]
+        ]
+       }
+      ],
+      [
+       "a",
+       {
+        "i": "2"
+       }
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "echo map with an empty key",
+   "op": "echo",
+   "args": [
+    {
+     "m": [
+      [
+       "",
+       {
+        "i": "1"
+       }
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "m": [
+      [
+       "",
+       {
+        "i": "1"
+       }
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "name": "add rejects a float",
+   "op": "add",
+   "args": [
+    {
+     "f": 1.5
+    },
+    {
+     "i": "1"
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "add rejects a boolean",
+   "op": "add",
+   "args": [
+    true,
+    {
+     "i": "1"
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "add rejects an integer beyond 64 bits upward",
+   "op": "add",
+   "args": [
+    {
+     "i": "9223372036854775808"
+    },
+    {
+     "i": "0"
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "add rejects an integer beyond 64 bits downward",
+   "op": "add",
+   "args": [
+    {
+     "i": "-9223372036854775809"
+    },
+    {
+     "i": "0"
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "add rejects text",
+   "op": "add",
+   "args": [
+    {
+     "s": "1"
+    },
+    {
+     "i": "1"
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "add rejects the wrong number of arguments",
+   "op": "add",
+   "args": [
+    {
+     "i": "1"
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "concat rejects a string where a list is expected",
+   "op": "concat",
+   "args": [
+    {
+     "s": "ab"
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "concat rejects a list holding a number",
+   "op": "concat",
+   "args": [
+    {
+     "l": [
+      {
+       "i": "1"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "concat rejects a lone surrogate",
+   "op": "concat",
+   "args": [
+    {
+     "l": [
+      {
+       "s": "\ud800"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "sum rejects a boolean in a list of floats",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": [
+      true
+     ]
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "sum rejects an integer in a list of floats",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": [
+      {
+       "i": "1"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "sum rejects bytes where a list is expected",
+   "op": "sum_f64",
+   "args": [
+    {
+     "b": "0000000000000000"
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "checksum rejects a list where bytes are expected",
+   "op": "checksum",
+   "args": [
+    {
+     "l": []
+    }
+   ],
+   "expect": {
+    "rejected": true
+   }
+  },
+  {
+   "name": "echo rejects a map key that is a lone surrogate",
+   "op": "echo",
+   "args": [
+    {
+     "m": [
+      [
+       "\ud800",
+       {
+        "i": "1"
+       }
+      ]
+     ]
+    }
+   ],
+   "expect": {
+    "rejected": true
    }
   }
  ]

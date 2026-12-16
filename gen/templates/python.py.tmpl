@@ -40,31 +40,37 @@ def _enc(out: bytearray, value: Any, t: tuple) -> None:
     elif kind == "i64":
         if isinstance(value, bool) or not isinstance(value, int):
             raise TypeError("expected int")
+        if not -(1 << 63) <= value < (1 << 63):
+            raise OverflowError("integer out of 64-bit range")
         out.append(3)
         out += struct.pack("<q", value)
     elif kind == "f64":
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+        # Only a float: an int is a different value in the other facades, which have no implicit conversion either.
+        if not isinstance(value, float):
             raise TypeError("expected float")
-        _enc_float(out, float(value))
+        _enc_float(out, value)
     elif kind == "string":
         if not isinstance(value, str):
             raise TypeError("expected str")
-        raw = value.encode("utf-8")
+        raw = value.encode("utf-8")  # a lone surrogate raises, as in the other facades
         out.append(5)
         _put_len(out, len(raw))
         out += raw
     elif kind == "bytes":
         if not isinstance(value, (bytes, bytearray, memoryview)):
             raise TypeError("expected bytes")
+        # The length is in bytes, whatever the element type of a memoryview.
+        raw = memoryview(value).cast("B")
         out.append(6)
-        _put_len(out, len(value))
-        out += value
+        _put_len(out, raw.nbytes)
+        out += raw
+    elif kind == "list" and not isinstance(value, (list, tuple)):
+        raise TypeError("expected a list")
     elif kind == "list" and t[1] == ("f64",):
         # A list of floats travels packed, so a numeric array crosses with one copy instead of per-element framing.
-        try:
-            packed = array("d", value)
-        except TypeError:
-            raise TypeError("expected a list of floats") from None
+        if not set(map(type, value)) <= {float}:
+            raise TypeError("expected a list of floats")
+        packed = array("d", value)
         if _BIG_ENDIAN:
             packed.byteswap()
         out.append(9)

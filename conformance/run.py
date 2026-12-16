@@ -3,7 +3,7 @@
 
 Usage: run.py <directory containing the oa package> [expected backend] Exits 0 only when every case produced exactly the expected result.
 
-Values are tagged JSON so that every language can represent them exactly: {"i": "<decimal>"} an integer, {"f": number or "nan", "inf", "-inf", "-0"} a float, {"s": text}, {"b": hex}, {"l": [..]}, {"m": {..}}, null, true, false. {"repeat_bytes": {...}} and {"range_ints": n} expand to large values so the case file stays small.
+Values are tagged JSON so that every language can represent them exactly: {"i": "<decimal>"} an integer, {"f": number or "nan", "inf", "-inf", "-0"} a float, {"s": text}, {"b": hex}, {"l": [..]}, {"m": [[key, value], ..]} a map as ordered pairs, null, true, false. {"repeat_bytes": {...}} and {"range_ints": n} expand to large values so the case file stays small.
 """
 import json
 import math
@@ -28,7 +28,7 @@ def to_value(tagged):
     if tag == "l":
         return [to_value(item) for item in body]
     if tag == "m":
-        return {key: to_value(item) for key, item in body.items()}
+        return {key: to_value(item) for key, item in body}
     if tag == "repeat_bytes":
         return bytes.fromhex(body["hex"]) * body["count"]
     if tag == "range_ints":
@@ -56,7 +56,7 @@ def to_tagged(value):
     if isinstance(value, list):
         return {"l": [to_tagged(item) for item in value]}
     if isinstance(value, dict):
-        return {"m": {key: to_tagged(item) for key, item in value.items()}}
+        return {"m": [[key, to_tagged(item)] for key, item in value.items()]}
     raise ValueError("unsupported result")
 
 
@@ -67,6 +67,7 @@ def expand(tagged):
 
 def same(expected, actual):
     # Floats compare as tagged numbers: 0 equals 0.0, and the sign of zero is carried by the "-0" tag.
+    # Maps are ordered pairs, so a different order is a different value.
     if isinstance(expected, dict) and isinstance(actual, dict) and set(expected) == {"f"} == set(actual):
         e, a = expected["f"], actual["f"]
         return e == a if isinstance(e, str) or isinstance(a, str) else float(e) == float(a)
@@ -89,6 +90,9 @@ def main():
             actual = {"ok": to_tagged(function(*[to_value(a) for a in case["args"]]))}
         except oa.OaError as error:
             actual = {"error": type(error).__name__}
+        except Exception:
+            # Any other exception means the facade refused the arguments before the call.
+            actual = {"rejected": True}
         expected = case["expect"]
         if "ok" in expected:
             expected = {"ok": expand(expected["ok"])}

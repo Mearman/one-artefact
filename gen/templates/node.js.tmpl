@@ -11,7 +11,9 @@ const { TextEncoder, TextDecoder } = require('util');
 function loadNative() {
   if (process.env.OA_BACKEND === 'wasm') return undefined;
   try {
-    return require('./_oa_native.node');
+    const loaded = require('./_oa_native.node');
+    if (typeof loaded.call !== 'function') throw new Error('oa: the native module registered no call function');
+    return loaded;
   } catch (error) {
     if (process.env.OA_BACKEND === 'native') throw error;
     return undefined;
