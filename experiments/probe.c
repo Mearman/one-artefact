@@ -1,6 +1,6 @@
 /* A minimal module that is both a Python extension and a Node addon, used by link_time.py.
  *
- * Built with -DDIRECT the host functions are referenced as ordinary undefined symbols, the way a conventional extension is written. Built without it every host function is looked up by name at run time in the process that imported the file. The module exposes one function, ping, which returns 1 in either host.
+ * Built with -DDIRECT the host functions are referenced as ordinary undefined symbols, the way a conventional extension is written. With -DDIRECT -DWEAK the same references are weak, so an undefined one resolves to null instead of failing the load. Built without either, every host function is looked up by name at run time in the process that imported the file. The module exposes one function, ping, which returns 1 in either host.
  */
 #include <stddef.h>
 
@@ -20,11 +20,16 @@ typedef struct {
 } module_def;
 
 #ifdef DIRECT
-extern void *PyModule_Create2(module_def *, int);
-extern void *PyLong_FromLong(long);
-extern int napi_create_function(napi_env, const char *, size_t, napi_callback, void *, napi_value *);
-extern int napi_set_named_property(napi_env, napi_value, const char *, napi_value);
-extern int napi_create_int32(napi_env, int, napi_value *);
+#ifdef WEAK
+#define HOST __attribute__((weak))
+#else
+#define HOST
+#endif
+extern HOST void *PyModule_Create2(module_def *, int);
+extern HOST void *PyLong_FromLong(long);
+extern HOST int napi_create_function(napi_env, const char *, size_t, napi_callback, void *, napi_value *);
+extern HOST int napi_set_named_property(napi_env, napi_value, const char *, napi_value);
+extern HOST int napi_create_int32(napi_env, int, napi_value *);
 #define CREATE_MODULE PyModule_Create2
 #define LONG_FROM PyLong_FromLong
 #define FUNCTION_CREATE napi_create_function

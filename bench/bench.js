@@ -47,7 +47,16 @@ console.log(`# backend: ${backend}`);
 function add(a, b) {
   return a + b;
 }
-const base = perCall(() => add(2n, 3n), 1000000);
+function noop(a) {
+  return a;
+}
+// Operands come from arrays indexed by a counter, so the engine cannot fold the addition at compile time; a constant-operand baseline measured nothing but the timing loop. Every timing that takes integers reads them the same way.
+const xs = Array.from({ length: 1024 }, (_, i) => BigInt(i * 7919 + 1));
+const ys = Array.from({ length: 1024 }, (_, i) => BigInt(i * 104729 + 3));
+let k = 0;
+const base = perCall(() => add(xs[k & 1023], ys[k++ & 1023]), 1000000);
+const empty = perCall(() => noop(xs[k & 1023], ys[k++ & 1023]), 1000000);
+report('the baseline addition against an empty call with the same operands', base / empty, 'an empty JavaScript function call');
 if (backend === 'native') {
   const native = require(path.resolve(process.argv[2], '_oa_native.node'));
   const frame = Buffer.from([7, 2, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0]);
@@ -55,7 +64,7 @@ if (backend === 'native') {
   report('raw native call returning a new Buffer, frame prebuilt', perCall(() => native.call(0, frame), 200000) / base, 'adding two bigints in JavaScript');
   report('raw native call into a caller-owned buffer, frame prebuilt', perCall(() => native.call(0, frame, out), 200000) / base, 'adding two bigints in JavaScript');
 }
-report(`generated facade add (${backend})`, perCall(() => oa.add(2n, 3n), 200000) / base, 'adding two bigints in JavaScript');
+report(`generated facade add (${backend})`, perCall(() => oa.add(xs[k & 1023], ys[k++ & 1023]), 200000) / base, 'adding two bigints in JavaScript');
 
 for (const size of [1 << 10, 1 << 16, 1 << 22]) {
   const data = new Uint8Array(size).map((_, i) => i & 255);
