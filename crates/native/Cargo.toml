@@ -1,0 +1,13 @@
+[package]
+name = "oa-native"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "The native module: one shared library that Python and Node each import with their own import statement."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+oa-core = { path = "../core" }

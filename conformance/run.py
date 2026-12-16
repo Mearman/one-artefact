@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Runs conformance/cases.json against the generated Python facade.
+
+Usage: run.py <directory containing the oa package> [expected backend] Exits 0 only when every case produced exactly the expected result.
+
+Values are tagged JSON so that every language can represent them exactly: {"i": "<decimal>"} an integer, {"f": number or "nan", "inf", "-inf", "-0"} a float, {"s": text}, {"b": hex}, {"l": [..]}, {"m": {..}}, null, true, false. {"repeat_bytes": {...}} and {"range_ints": n} expand to large values so the case file stays small.
+"""
+import json
+import math
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def to_value(tagged):
+    if tagged is None or isinstance(tagged, bool):
+        return tagged
+    (tag, body), = tagged.items()
+    if tag == "i":
+        return int(body)
+    if tag == "f":
+        return {"nan": math.nan, "inf": math.inf, "-inf": -math.inf, "-0": -0.0}.get(body, body) if isinstance(body, str) else float(body)
+    if tag == "s":
+        return body
+    if tag == "b":
+        return bytes.fromhex(body)
+    if tag == "l":
+        return [to_value(item) for item in body]
+    if tag == "m":
+        return {key: to_value(item) for key, item in body.items()}
+    if tag == "repeat_bytes":
+        return bytes.fromhex(body["hex"]) * body["count"]
+    if tag == "range_ints":
+        return list(range(body))
+    raise ValueError("unknown tag " + tag)
+
+
+def to_tagged(value):
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return {"i": str(value)}
+    if isinstance(value, float):
+        if math.isnan(value):
+            return {"f": "nan"}
+        if math.isinf(value):
+            return {"f": "inf" if value > 0 else "-inf"}
+        if value == 0 and math.copysign(1, value) < 0:
+            return {"f": "-0"}
+        return {"f": value}
+    if isinstance(value, str):
+        return {"s": value}
+    if isinstance(value, bytes):
+        return {"b": value.hex()}
+    if isinstance(value, list):
+        return {"l": [to_tagged(item) for item in value]}
+    if isinstance(value, dict):
+        return {"m": {key: to_tagged(item) for key, item in value.items()}}
+    raise ValueError("unsupported result")
+
+
+def expand(tagged):
+    """Expands the large-value tags so an expectation is comparable to a result."""
+    return to_tagged(to_value(tagged))
+
+
+def same(expected, actual):
+    # Floats compare as tagged numbers: 0 equals 0.0, and the sign of zero is carried by the "-0" tag.
+    if isinstance(expected, dict) and isinstance(actual, dict) and set(expected) == {"f"} == set(actual):
+        e, a = expected["f"], actual["f"]
+        return e == a if isinstance(e, str) or isinstance(a, str) else float(e) == float(a)
+    if isinstance(expected, dict) and isinstance(actual, dict) and set(expected) == set(actual):
+        return all(same(expected[k], actual[k]) for k in expected)
+    if isinstance(expected, list) and isinstance(actual, list):
+        return len(expected) == len(actual) and all(same(e, a) for e, a in zip(expected, actual))
+    return expected == actual and type(expected) is type(actual)
+
+
+def main():
+    sys.path.insert(0, sys.argv[1])
+    import oa
+
+    cases = json.loads((HERE / "cases.json").read_text())["cases"]
+    failures = 0
+    for case in cases:
+        function = getattr(oa, case["op"])
+        try:
+            actual = {"ok": to_tagged(function(*[to_value(a) for a in case["args"]]))}
+        except oa.OaError as error:
+            actual = {"error": type(error).__name__}
+        expected = case["expect"]
+        if "ok" in expected:
+            expected = {"ok": expand(expected["ok"])}
+        if not same(expected, actual):
+            failures += 1
+            print("FAIL", case["name"], "expected", str(expected)[:120], "got", str(actual)[:120])
+    print("python %d cases, %d failed" % (len(cases), failures))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

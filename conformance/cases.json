@@ -1,0 +1,777 @@
+{
+ "cases": [
+  {
+   "name": "add small",
+   "op": "add",
+   "args": [
+    {
+     "i": "2"
+    },
+    {
+     "i": "3"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "5"
+    }
+   }
+  },
+  {
+   "name": "add negative",
+   "op": "add",
+   "args": [
+    {
+     "i": "-5"
+    },
+    {
+     "i": "3"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-2"
+    }
+   }
+  },
+  {
+   "name": "add to the maximum",
+   "op": "add",
+   "args": [
+    {
+     "i": "9223372036854775806"
+    },
+    {
+     "i": "1"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "9223372036854775807"
+    }
+   }
+  },
+  {
+   "name": "add to the minimum",
+   "op": "add",
+   "args": [
+    {
+     "i": "-9223372036854775807"
+    },
+    {
+     "i": "-1"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-9223372036854775808"
+    }
+   }
+  },
+  {
+   "name": "add overflows upward",
+   "op": "add",
+   "args": [
+    {
+     "i": "9223372036854775807"
+    },
+    {
+     "i": "1"
+    }
+   ],
+   "expect": {
+    "error": "Domain"
+   }
+  },
+  {
+   "name": "add overflows downward",
+   "op": "add",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    },
+    {
+     "i": "-1"
+    }
+   ],
+   "expect": {
+    "error": "Domain"
+   }
+  },
+  {
+   "name": "add beyond 2^53 keeps every bit",
+   "op": "add",
+   "args": [
+    {
+     "i": "9007199254740993"
+    },
+    {
+     "i": "0"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "9007199254740993"
+    }
+   }
+  },
+  {
+   "name": "divide truncates toward zero",
+   "op": "divide",
+   "args": [
+    {
+     "i": "-7"
+    },
+    {
+     "i": "2"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-3"
+    }
+   }
+  },
+  {
+   "name": "divide exact",
+   "op": "divide",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    },
+    {
+     "i": "1"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-9223372036854775808"
+    }
+   }
+  },
+  {
+   "name": "divide by zero",
+   "op": "divide",
+   "args": [
+    {
+     "i": "1"
+    },
+    {
+     "i": "0"
+    }
+   ],
+   "expect": {
+    "error": "Domain"
+   }
+  },
+  {
+   "name": "divide minimum by minus one",
+   "op": "divide",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    },
+    {
+     "i": "-1"
+    }
+   ],
+   "expect": {
+    "error": "Domain"
+   }
+  },
+  {
+   "name": "sum of nothing",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": []
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": 0
+    }
+   }
+  },
+  {
+   "name": "sum of floats",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": [
+      {
+       "f": 0.5
+      },
+      {
+       "f": 0.25
+      },
+      {
+       "f": 1
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": 1.75
+    }
+   }
+  },
+  {
+   "name": "sum keeps the order of addition",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": [
+      {
+       "f": 1e+16
+      },
+      {
+       "f": 1
+      },
+      {
+       "f": -1e+16
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": 0
+    }
+   }
+  },
+  {
+   "name": "sum with infinity",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": [
+      {
+       "f": "inf"
+      },
+      {
+       "f": 1
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": "inf"
+    }
+   }
+  },
+  {
+   "name": "sum infinity minus infinity is nan",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": [
+      {
+       "f": "inf"
+      },
+      {
+       "f": "-inf"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": "nan"
+    }
+   }
+  },
+  {
+   "name": "sum of negative zeros keeps the sign",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": [
+      {
+       "f": "-0"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": 0
+    }
+   }
+  },
+  {
+   "name": "sum of a nan",
+   "op": "sum_f64",
+   "args": [
+    {
+     "l": [
+      {
+       "f": "nan"
+      },
+      {
+       "f": 1
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": "nan"
+    }
+   }
+  },
+  {
+   "name": "concat nothing",
+   "op": "concat",
+   "args": [
+    {
+     "l": []
+    }
+   ],
+   "expect": {
+    "ok": {
+     "s": ""
+    }
+   }
+  },
+  {
+   "name": "concat",
+   "op": "concat",
+   "args": [
+    {
+     "l": [
+      {
+       "s": "a"
+      },
+      {
+       "s": "b"
+      },
+      {
+       "s": "c"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "s": "abc"
+    }
+   }
+  },
+  {
+   "name": "concat multibyte text",
+   "op": "concat",
+   "args": [
+    {
+     "l": [
+      {
+       "s": "hé"
+      },
+      {
+       "s": "こん"
+      },
+      {
+       "s": "😀"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "s": "héこん😀"
+    }
+   }
+  },
+  {
+   "name": "concat keeps an embedded nul",
+   "op": "concat",
+   "args": [
+    {
+     "l": [
+      {
+       "s": "a\u0000b"
+      },
+      {
+       "s": "c"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "s": "a\u0000bc"
+    }
+   }
+  },
+  {
+   "name": "checksum of nothing",
+   "op": "checksum",
+   "args": [
+    {
+     "b": ""
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-3750763034362895579"
+    }
+   }
+  },
+  {
+   "name": "checksum of a",
+   "op": "checksum",
+   "args": [
+    {
+     "b": "61"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-5808556873153909620"
+    }
+   }
+  },
+  {
+   "name": "checksum of foobar",
+   "op": "checksum",
+   "args": [
+    {
+     "b": "666f6f626172"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-8821353812377114648"
+    }
+   }
+  },
+  {
+   "name": "checksum of every byte value",
+   "op": "checksum",
+   "args": [
+    {
+     "b": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "4774620800949106213"
+    }
+   }
+  },
+  {
+   "name": "echo null",
+   "op": "echo",
+   "args": [
+    null
+   ],
+   "expect": {
+    "ok": null
+   }
+  },
+  {
+   "name": "echo true",
+   "op": "echo",
+   "args": [
+    true
+   ],
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "name": "echo false",
+   "op": "echo",
+   "args": [
+    false
+   ],
+   "expect": {
+    "ok": false
+   }
+  },
+  {
+   "name": "echo minimum integer",
+   "op": "echo",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-9223372036854775808"
+    }
+   }
+  },
+  {
+   "name": "echo maximum integer",
+   "op": "echo",
+   "args": [
+    {
+     "i": "9223372036854775807"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "9223372036854775807"
+    }
+   }
+  },
+  {
+   "name": "echo float",
+   "op": "echo",
+   "args": [
+    {
+     "f": 1.5
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": 1.5
+    }
+   }
+  },
+  {
+   "name": "echo negative zero",
+   "op": "echo",
+   "args": [
+    {
+     "f": "-0"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": "-0"
+    }
+   }
+  },
+  {
+   "name": "echo infinity",
+   "op": "echo",
+   "args": [
+    {
+     "f": "-inf"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": "-inf"
+    }
+   }
+  },
+  {
+   "name": "echo nan",
+   "op": "echo",
+   "args": [
+    {
+     "f": "nan"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": "nan"
+    }
+   }
+  },
+  {
+   "name": "echo empty string",
+   "op": "echo",
+   "args": [
+    {
+     "s": ""
+    }
+   ],
+   "expect": {
+    "ok": {
+     "s": ""
+    }
+   }
+  },
+  {
+   "name": "echo text",
+   "op": "echo",
+   "args": [
+    {
+     "s": "naïve 😀"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "s": "naïve 😀"
+    }
+   }
+  },
+  {
+   "name": "echo bytes",
+   "op": "echo",
+   "args": [
+    {
+     "b": "00ff10"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "b": "00ff10"
+    }
+   }
+  },
+  {
+   "name": "echo empty bytes",
+   "op": "echo",
+   "args": [
+    {
+     "b": ""
+    }
+   ],
+   "expect": {
+    "ok": {
+     "b": ""
+    }
+   }
+  },
+  {
+   "name": "echo nested list",
+   "op": "echo",
+   "args": [
+    {
+     "l": [
+      {
+       "i": "1"
+      },
+      {
+       "l": [
+        {
+         "s": "x"
+        },
+        {
+         "l": []
+        }
+       ]
+      },
+      null
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "l": [
+      {
+       "i": "1"
+      },
+      {
+       "l": [
+        {
+         "s": "x"
+        },
+        {
+         "l": []
+        }
+       ]
+      },
+      null
+     ]
+    }
+   }
+  },
+  {
+   "name": "echo map keeps insertion order",
+   "op": "echo",
+   "args": [
+    {
+     "m": {
+      "z": {
+       "i": "1"
+      },
+      "a": {
+       "i": "2"
+      }
+     }
+    }
+   ],
+   "expect": {
+    "ok": {
+     "m": {
+      "z": {
+       "i": "1"
+      },
+      "a": {
+       "i": "2"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "echo nested map",
+   "op": "echo",
+   "args": [
+    {
+     "m": {
+      "k": {
+       "l": [
+        {
+         "m": {}
+        },
+        {
+         "b": "01"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": {
+    "ok": {
+     "m": {
+      "k": {
+       "l": [
+        {
+         "m": {}
+        },
+        {
+         "b": "01"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "echo a megabyte of bytes",
+   "op": "echo",
+   "args": [
+    {
+     "repeat_bytes": {
+      "hex": "ab",
+      "count": 1048576
+     }
+    }
+   ],
+   "expect": {
+    "ok": {
+     "repeat_bytes": {
+      "hex": "ab",
+      "count": 1048576
+     }
+    }
+   }
+  },
+  {
+   "name": "echo a long list",
+   "op": "echo",
+   "args": [
+    {
+     "range_ints": 10000
+    }
+   ],
+   "expect": {
+    "ok": {
+     "range_ints": 10000
+    }
+   }
+  }
+ ]
+}

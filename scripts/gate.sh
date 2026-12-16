@@ -37,4 +37,19 @@ if [ "$fail" -ne 0 ]; then
   note "gate: FAILED"
   exit 1
 fi
+
+# Code checks. Each tool is required: a missing one fails the gate instead of skipping the check.
+py=python3
+command -v python3 >/dev/null 2>&1 || py=python
+
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+"$py" scripts/build.py
+
+# One conformance suite, run against every backend the build emits. Each run asserts which backend answered.
+"$py" conformance/run.py dist/python
+node conformance/run.js dist/node/oa native
+OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm
+
 printf 'gate: ok (documents checked: %s)\n' "$(printf '%s\n' "$docs" | grep -c .)"
