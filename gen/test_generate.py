@@ -72,7 +72,7 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
             self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
 
     def test_an_operation_named_like_a_template_function(self):
-        for name in ("call", "fail", "array", "struct", "rawCall", "load", "backend", "Writer", "readInt64"):
+        for name in ("call", "fail", "array", "struct", "rawCall", "load", "backend", "errorNames", "Writer", "readInt64"):
             with self.subTest(name=name):
                 self.rejected(schema_with(operation(name, [("a", "i64")])))
 

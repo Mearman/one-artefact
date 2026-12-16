@@ -58,6 +58,13 @@
         // A request sent as bytes: the error code in the response must be the code the schema gives the named error, which ties the core's codes to the schema.
         const bytes = new Uint8Array((testCase.raw.hex.match(/../g) || []).map(function (pair) { return parseInt(pair, 16); }));
         const reply = oa.rawCall(testCase.raw.op, bytes);
+        if ('ok' in testCase.expect) {
+          // A successful raw call is decoded with the facade's own decoder, which reaches wire forms no typed operation returns.
+          const got = reply[0] === 0 ? { ok: toTagged(oa.decodeResponse(reply)) } : { unexpected: Array.from(reply.slice(0, 20)) };
+          const want = { ok: toTagged(toValue(testCase.expect.ok)) };
+          if (JSON.stringify(got) !== JSON.stringify(want)) failures.push('FAIL ' + testCase.name + ' got ' + JSON.stringify(got).slice(0, 120));
+          continue;
+        }
         const wellFormed = reply.length > 7 && reply[0] === 1 && reply[1] === 7 && reply[6] === 3 && oa.errorNames[reply[7]] !== undefined;
         const got = wellFormed ? { error: oa.errorNames[reply[7]] } : { unexpected: Array.from(reply.slice(0, 20)) };
         if (JSON.stringify(got) !== JSON.stringify(testCase.expect)) {

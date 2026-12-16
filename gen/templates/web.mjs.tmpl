@@ -39,4 +39,8 @@ function exportedRawCall(op, payload) {
   return viewCall(op, payload);
 }
 
-export { @@EXPORT_NAMES@@, load, backend, ERROR_NAMES as errorNames, exportedRawCall as rawCall };
+function decodeResponse(response) {
+  return result(response, true);
+}
+
+export { @@EXPORT_NAMES@@, load, backend, decodeResponse, ERROR_NAMES as errorNames, exportedRawCall as rawCall };

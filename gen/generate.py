@@ -77,6 +77,20 @@ def javascript_top_level_names(source):
     return set(re.findall(r"^(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)", source, re.MULTILINE))
 
 
+def facade_export_names():
+    """Every name the JavaScript facades export besides the schema's own, read from the export lines of the adapter templates so a new export is reserved without a second list to keep in step."""
+    names = set()
+    for name in ("node.js.tmpl", "web.mjs.tmpl"):
+        source = (HERE / "templates" / name).read_text(encoding="utf-8")
+        names |= set(re.findall(r"\bexports\.(\w+)\s*=", source))
+        for block in re.findall(r"export\s*\{([^}]*)\}", source):
+            for item in block.split(","):
+                parts = item.split()
+                if parts and not parts[0].startswith("@@"):
+                    names.add(parts[-1])
+    return names
+
+
 def reserved_names():
     """Every name a schema identifier must avoid: the language's keywords and builtins and each top-level name the templates define, read from the templates so the list cannot drift."""
     templates = HERE / "templates"
@@ -84,7 +98,7 @@ def reserved_names():
     javascript = set()
     for name in ("js-codec.js.tmpl", "wasm-call.js.tmpl", "node.js.tmpl", "web.mjs.tmpl"):
         javascript |= javascript_top_level_names((templates / name).read_text(encoding="utf-8"))
-    return set(keyword.kwlist) | set(dir(builtins)) | python | JS_RESERVED | JS_GLOBALS | javascript | {"backend", "rawCall", "load"}
+    return set(keyword.kwlist) | set(dir(builtins)) | python | JS_RESERVED | JS_GLOBALS | javascript | facade_export_names()
 
 
 def validate(schema):
@@ -246,6 +260,8 @@ def generate(schema, out_dir):
         "export const errorNames: { [code: number]: string };",
         "/** Sends one encoded request and returns the encoded response, for tests and tools that speak the wire format directly. */",
         "export function rawCall(op: number, request: Uint8Array): Uint8Array;",
+        "/** Decodes the result carried by a successful response from rawCall. */",
+        "export function decodeResponse(response: Uint8Array): unknown;",
     ]
     write_package(Path(out_dir) / "node" / "oa", "index.js", node, node_declarations, "index.d.ts")
 
@@ -257,6 +273,8 @@ def generate(schema, out_dir):
         "export const errorNames: { [code: number]: string };",
         "/** Sends one encoded request and returns the encoded response, for tests and tools that speak the wire format directly. */",
         "export function rawCall(op: number, request: Uint8Array): Uint8Array;",
+        "/** Decodes the result carried by a successful response from rawCall. */",
+        "export function decodeResponse(response: Uint8Array): unknown;",
         "/** Fetches and instantiates the wasm module; resolves once the operations can be called. `source` defaults to oa.wasm beside the module. */",
         "export function load(source?: string | URL | Request | Response | ArrayBuffer | ArrayBufferView): Promise<void>;",
     ]

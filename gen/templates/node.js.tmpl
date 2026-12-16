@@ -60,6 +60,8 @@ if (native !== undefined) {
 @@EXPORTS@@
 exports.backend = backend;
 exports.errorNames = ERROR_NAMES;
+// Decodes the result of a raw call that succeeded, with the facade's own decoder.
+exports.decodeResponse = (response) => result(response, true);
 exports.rawCall = (op, payload) => {
   // Both backends must see the same kind of argument: the wasm adapter would accept a string or an array here and the native one would not.
   if (!(payload instanceof Uint8Array)) throw new TypeError('payload must be a Uint8Array');
