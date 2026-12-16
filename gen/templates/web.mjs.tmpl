@@ -15,15 +15,15 @@ const readInt64 = readInt64FromBytes;
 async function load(source = new URL('./oa.wasm', import.meta.url)) {
   let compiled;
   if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) {
-    ({ module: compiled } = await WebAssembly.instantiate(source, {}));
+    compiled = await WebAssembly.compile(source);
   } else {
     const response = source instanceof Response ? source : await fetch(source);
     if (!response.ok) throw new Error('oa: fetching the wasm module failed with status ' + response.status);
     // Streaming compilation needs the application/wasm media type; without it the bytes are compiled once they have all arrived.
-    ({ module: compiled } =
+    compiled =
       response.headers.get('content-type') === 'application/wasm'
-        ? await WebAssembly.instantiateStreaming(response, {})
-        : await WebAssembly.instantiate(await response.arrayBuffer(), {}));
+        ? await WebAssembly.compileStreaming(response)
+        : await WebAssembly.compile(await response.arrayBuffer());
   }
   rawCall = recoveringCaller(() => new WebAssembly.Instance(compiled, {}).exports);
   viewCall = rawCall;
