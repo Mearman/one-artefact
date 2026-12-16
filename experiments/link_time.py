@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares referencing host functions at link time with resolving them at run time.
 
-Usage: link_time.py Builds experiments/probe.c twice, once with the host functions as ordinary undefined symbols and once with every host function looked up by name when it is first needed, and imports each build from Python and from Node. It prints one line per build and host, and exits 1 unless each outcome is the documented one: both hosts load the run-time-resolved build and the build with weak references, and the link-time build loads in Node but not in Python. It needs a POSIX C compiler and is not run on Windows.
+Usage: link_time.py Builds experiments/probe.c three ways: with the host functions as ordinary undefined symbols, with the same references declared weak, and with every host function looked up by name when it is first needed, and imports each build from Python and from Node. It prints one line per build and host, and exits 1 unless each outcome is the documented one: both hosts load the run-time-resolved build and the build with weak references, and the link-time build loads in Node but not in Python. It needs a POSIX C compiler and is not run on Windows.
 """
 import shutil
 import subprocess

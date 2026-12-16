@@ -89,6 +89,13 @@ def main():
 
     cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]
     failures = 0
+    # Every operation in the schema needs a case that expects a result: an operation with the schema's entry and no arm in the core answers UnknownOperation to every call, which no case would show if none called it.
+    schema = json.loads((HERE.parent / "schema" / "api.json").read_text(encoding="utf-8"))
+    covered = {case["op"] for case in cases if "op" in case and "ok" in case["expect"]}
+    for operation in schema["operations"]:
+        if operation["name"] not in covered:
+            failures += 1
+            print("FAIL no case expects a result from the schema operation", operation["name"])
     for case in cases:
         if "raw" in case:
             # A request sent as bytes: the error code in the response must be the code the schema gives the named error, which ties the core's codes to the schema.

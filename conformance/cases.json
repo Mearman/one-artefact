@@ -1333,6 +1333,16 @@
    "expect": {
     "error": "Limit"
    }
+  },
+  {
+   "name": "concat of a non-empty packed list of floats is BadArguments",
+   "raw": {
+    "op": 2,
+    "hex": "070100000009010000000000000000000000"
+   },
+   "expect": {
+    "error": "BadArguments"
+   }
   }
  ]
 }
