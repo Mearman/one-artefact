@@ -18,6 +18,8 @@ OaError.prototype.name = 'OaError';
 @@ERROR_CLASSES@@
 
 const CLASSES = {@@CLASS_TABLE@@};
+// The name of each error class by code, so that a runner can check that the core's codes are the schema's.
+const ERROR_NAMES = {@@NAME_TABLE@@};
 
 class Writer {
   constructor() {
@@ -253,6 +255,11 @@ function result(response, exact) {
 // A call with the wrong number of arguments is a TypeError, as it is in Python; without the check a missing argument would be encoded as null.
 function arity(given, expected, name) {
   if (given !== expected) throw new TypeError(name + ' takes ' + expected + ' arguments but ' + given + ' were given');
+}
+
+// The integer path reads a fixed-size result; a response of another type would otherwise be read as an integer.
+function badResult() {
+  throw new (CLASSES[1] || OaError)(1, 'unexpected result type');
 }
 
 function fail(response, exact) {

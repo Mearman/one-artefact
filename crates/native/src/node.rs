@@ -96,14 +96,15 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
     } else {
         std::slice::from_raw_parts(data as *const u8, length)
     };
+    // The optional output buffer is resolved before the operation runs, so a bad third argument never runs an operation whose result would then be discarded.
+    let mut out_data: *mut c_void = null_mut();
+    let mut out_length: usize = 0;
+    if argc == 3 && (api.get_buffer_info)(env, argv[2], &mut out_data, &mut out_length) != OK {
+        return usage();
+    }
     let response = oa_core::handle(op, input);
     let mut result: Value = null_mut();
     if argc == 3 {
-        let mut out_data: *mut c_void = null_mut();
-        let mut out_length: usize = 0;
-        if (api.get_buffer_info)(env, argv[2], &mut out_data, &mut out_length) != OK {
-            return usage();
-        }
         if response.len() <= out_length {
             std::ptr::copy_nonoverlapping(response.as_ptr(), out_data as *mut u8, response.len());
             if (api.create_uint32)(env, response.len() as u32, &mut result) != OK {
@@ -118,12 +119,12 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
         }
         return result;
     }
-    let mut out_data: *mut c_void = null_mut();
+    let mut copy_data: *mut c_void = null_mut();
     if (api.create_buffer_copy)(
         env,
         response.len(),
         response.as_ptr() as *const c_void,
-        &mut out_data,
+        &mut copy_data,
         &mut result,
     ) != OK
     {

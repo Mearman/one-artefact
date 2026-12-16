@@ -59,7 +59,10 @@ if (native !== undefined) {
 
 @@EXPORTS@@
 exports.backend = backend;
+exports.errorNames = ERROR_NAMES;
 exports.rawCall = (op, payload) => {
+  // Both backends must see the same kind of argument: the wasm adapter would accept a string or an array here and the native one would not.
+  if (!(payload instanceof Uint8Array)) throw new TypeError('payload must be a Uint8Array');
   // The native adapter would read the identifier modulo 2^32, so 2^32 would run operation 0.
   if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
   return exactCall(op, payload);

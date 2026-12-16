@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs conformance/cases.json against the generated Python facade.
 
-Usage: run.py <directory containing the oa package> [expected backend] Exits 0 only when every case produced exactly the expected result.
+Usage: run.py <directory containing the oa package> Exits 0 only when every case produced exactly the expected result.
 
 Values are tagged JSON so that every language can represent them exactly: {"i": "<decimal>"} an integer, {"f": number or "nan", "inf", "-inf", "-0"} a float, {"s": text}, {"b": hex}, {"l": [..]}, {"m": [[key, value], ..]} a map as ordered pairs, null, true, false. {"repeat_bytes": {...}} and {"range_ints": n} expand to large values so the case file stays small.
 """
@@ -85,6 +85,15 @@ def main():
     cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]
     failures = 0
     for case in cases:
+        if "raw" in case:
+            # A request sent as bytes: the error code in the response must be the code the schema gives the named error, which ties the core's codes to the schema.
+            response = oa._oa_native.call(case["raw"]["op"], bytes.fromhex(case["raw"]["hex"]))
+            well_formed = len(response) > 7 and response[0] == 1 and response[1] == 7 and response[6] == 3
+            actual = {"error": oa._CLASSES[response[7]].__name__} if well_formed and response[7] in oa._CLASSES else {"unexpected": response.hex()[:40]}
+            if actual != case["expect"]:
+                failures += 1
+                print("FAIL", case["name"], "expected", case["expect"], "got", actual)
+            continue
         function = getattr(oa, case["op"])
         try:
             actual = {"ok": to_tagged(function(*[to_value(a) for a in case["args"]]))}
