@@ -53,7 +53,7 @@ impl Error {
 
 /// Handles one request.
 ///
-/// `input` is an encoded list of arguments. The response is a status byte followed by an encoded value: status `0` carries the result, status `1` carries a two-element list of the error code and message. This function never panics on any input; a panic inside an operation is converted to a `Domain` error so that the host process is not taken down.
+/// `input` is an encoded list of arguments. The response is a status byte followed by an encoded value: status `0` carries the result, status `1` carries a two-element list of the error code and message. This function never panics on any input; where the target unwinds (the native module), a panic inside an operation is converted to a `Domain` error so that the host process is not taken down. A target that aborts on panic (wasm) cannot do that, so every operation and the decoder must return an error instead of panicking and must not reserve memory from untrusted counts.
 pub fn handle(op: u32, input: &[u8]) -> Vec<u8> {
     let outcome = std::panic::catch_unwind(|| run(op, input));
     let result = match outcome {

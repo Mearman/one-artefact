@@ -5,7 +5,7 @@
 //! With two arguments the response is returned as a new Buffer. With a third argument, a caller-owned Buffer, the response is written into it and its length is returned as a number, so a call allocates nothing; a response longer than that buffer is returned as a new ArrayBuffer instead.
 
 use crate::resolve;
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::null_mut;
 use std::sync::OnceLock;
 
@@ -138,18 +138,34 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
 /// Called by Node with a valid environment and exports object.
 #[no_mangle]
 pub unsafe extern "C" fn napi_register_module_v1(env: Env, exports: Value) -> Value {
-    let Some(api) = api() else { return exports };
+    let Some(api) = api() else {
+        throw(
+            env,
+            c"oa: this Node does not provide the Node-API functions the native module needs",
+        );
+        return null_mut();
+    };
     let mut function: Value = null_mut();
-    if (api.create_function)(
+    let created = (api.create_function)(
         env,
         c"call".as_ptr(),
         AUTO_LENGTH,
         node_call,
         null_mut(),
         &mut function,
-    ) == OK
-    {
-        (api.set_named_property)(env, exports, c"call".as_ptr(), function);
+    ) == OK;
+    if created && (api.set_named_property)(env, exports, c"call".as_ptr(), function) == OK {
+        return exports;
     }
-    exports
+    throw(env, c"oa: could not register the call function");
+    null_mut()
+}
+
+/// Throws a JavaScript `Error`, resolving only the one function needed to do so, so that a host missing the rest of Node-API still makes `require` fail with a reason; the facade then falls back to the wasm module.
+unsafe fn throw(env: Env, message: &CStr) {
+    let throw_error: Option<unsafe extern "C" fn(Env, *const c_char, *const c_char) -> c_int> =
+        resolve::function(c"napi_throw_error");
+    if let Some(throw_error) = throw_error {
+        throw_error(env, std::ptr::null(), message.as_ptr());
+    }
 }

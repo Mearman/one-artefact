@@ -3,7 +3,7 @@
 //! The structures below mirror the stable ABI layout of `PyModuleDef` and `PyMethodDef`, which does not change across CPython 3 releases built with the GIL.
 
 use crate::resolve;
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::ptr::{addr_of_mut, null, null_mut};
 use std::sync::OnceLock;
 
@@ -139,13 +139,27 @@ unsafe extern "C" fn py_call(_module: *mut Object, args: *mut Object) -> *mut Ob
     (api.bytes_from_string)(response.as_ptr() as *const c_char, response.len() as isize)
 }
 
+/// Raises `ImportError` with `message`, using only the two functions needed to do so, so that a host missing the rest of the API still reports why the import failed instead of CPython's generic error for a NULL return.
+unsafe fn raise_import_error(message: &CStr) {
+    let set: Option<ErrSetString> = resolve::function(c"PyErr_SetString");
+    let class = resolve::data(c"PyExc_ImportError");
+    if let (Some(set), Some(class)) = (set, class) {
+        set(*(class as *mut *mut Object), message.as_ptr());
+    }
+}
+
 /// The import entry point CPython looks for: `PyInit_` followed by the module's name.
 ///
 /// # Safety
 /// Called by CPython's import machinery with the interpreter initialised.
 #[no_mangle]
 pub unsafe extern "C" fn PyInit__oa_native() -> *mut Object {
-    let Some(api) = api() else { return null_mut() };
+    let Some(api) = api() else {
+        raise_import_error(
+            c"oa: this Python does not provide the stable ABI functions the native module needs",
+        );
+        return null_mut();
+    };
     let module = addr_of_mut!(MODULE);
     (*module).methods = addr_of_mut!(METHODS) as *mut MethodDef;
     let created = (api.module_create)(module, MODULE_API_VERSION);
