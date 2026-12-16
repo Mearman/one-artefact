@@ -31,22 +31,24 @@ mod platform {
 
     extern "system" {
         fn GetModuleHandleA(name: *const c_char) -> *mut c_void;
-        fn LoadLibraryA(name: *const c_char) -> *mut c_void;
         fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
     }
 
     pub unsafe fn lookup(name: &CStr) -> *mut c_void {
-        // The host executable first: node.exe exports Node-API. Then the Python stable ABI library, which forwards to the interpreter already in the process.
+        // The host executable first: node.exe exports Node-API. Then the interpreter library already loaded in this process, which exports the stable ABI functions. It is found by name among the loaded modules and never loaded from the search path, so a different installation's library on PATH cannot be picked up, and a host with no interpreter fails to resolve instead of loading one.
         let executable = GetModuleHandleA(null());
         let found = GetProcAddress(executable, name.as_ptr());
         if !found.is_null() {
             return found;
         }
-        let python = LoadLibraryA(c"python3.dll".as_ptr());
-        if python.is_null() {
-            return std::ptr::null_mut();
+        for minor in 8..=40 {
+            let library = format!("python3{minor}.dll\0");
+            let module = GetModuleHandleA(library.as_ptr() as *const c_char);
+            if !module.is_null() {
+                return GetProcAddress(module, name.as_ptr());
+            }
         }
-        GetProcAddress(python, name.as_ptr())
+        std::ptr::null_mut()
     }
 }
 
