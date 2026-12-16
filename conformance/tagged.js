@@ -115,6 +115,14 @@
     if (JSON.stringify(toTagged(oa.echo(disagrees))) !== JSON.stringify(toTagged([1n, 2n]))) {
       failures.push('FAIL an array whose iteration disagrees with its length was not encoded consistently');
     }
+    // A Map is read through its iteration and counted from the items written, as an array is.
+    class LyingMap extends Map {
+      [Symbol.iterator]() { return [['x', 1n]][Symbol.iterator](); }
+    }
+    const lyingMap = new LyingMap([['a', 2n]]);
+    if (JSON.stringify(toTagged(oa.echo(lyingMap))) !== JSON.stringify(toTagged(new Map([['x', 1n]])))) {
+      failures.push('FAIL a Map whose iteration disagrees with its contents was not encoded consistently');
+    }
     // A typed array whose own `length` disagrees with its bytes is encoded as the bytes it holds, and a float array whose indices disagree with its iterator is checked and written as the same items.
     class Lying extends Uint8Array {
       get length() { return 2; }

@@ -6,7 +6,8 @@
 // A wire map is a JavaScript Map, in both directions.
 const encoder = new TextEncoder();
 // A byte order mark is data in a string or a map key, so it is kept; the default would strip a leading U+FEFF and collapse keys that differ only by it.
-const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+// Fatal, so invalid UTF-8 is refused as the core's decoder refuses it and not replaced with U+FFFD.
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
 
 class OaError extends Error {
   constructor(code, message) {
@@ -22,7 +23,7 @@ const CLASSES = {@@CLASS_TABLE@@};
 // The name of each error class by code, so that a runner can check that the core's codes are the schema's.
 const ERROR_NAMES = {@@NAME_TABLE@@};
 
-// An argument is read through the engine's own slots and never through a property a subclass or another object can redefine: a typed array's `length` can be overridden and then disagrees with the bytes `set` copies, a proxy answers `instanceof` for its target, and a value from another realm (an iframe, a `vm` context) fails `instanceof` while an array from it passes `Array.isArray`.
+// A scalar or a byte array is read through the engine's own slots and never through a property a subclass or another object can redefine (containers are read through their iteration, which a subclass can override, and their count is taken from the items written, so a frame always agrees with what was iterated): a typed array's `length` can be overridden and then disagrees with the bytes `set` copies, a proxy answers `instanceof` for its target, and a value from another realm (an iframe, a `vm` context) fails `instanceof` while an array from it passes `Array.isArray`.
 const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
 const typedArrayLength = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'length').get;
 const typedArrayTag = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag).get;
@@ -239,6 +240,14 @@ function writeAny(w, value, depth = 1) {
   throw new TypeError('unsupported value');
 }
 
+function decodeText(bytes) {
+  try {
+    return decoder.decode(bytes);
+  } catch (error) {
+    throw new (CLASSES[1] || OaError)(1, 'invalid UTF-8 in the response');
+  }
+}
+
 class Reader {
   constructor(bytes, pos) {
     this.bytes = bytes;
@@ -272,7 +281,7 @@ class Reader {
         this.pos += 8;
         return v;
       }
-      case 5: return decoder.decode(this.take(this.u32()));
+      case 5: return decodeText(this.take(this.u32()));
       case 6: return this.take(this.u32());
       case 7: {
         const n = this.u32();
@@ -284,7 +293,9 @@ class Reader {
         const n = this.u32();
         const result = new Map();
         for (let i = 0; i < n; i++) {
-          const key = decoder.decode(this.take(this.u32()));
+          const key = decodeText(this.take(this.u32()));
+          // The core refuses a map with a repeated key, and a Map would otherwise keep only the last entry.
+          if (result.has(key)) throw new (CLASSES[1] || OaError)(1, 'duplicate map key in the response');
           result.set(key, this.value());
         }
         return result;
@@ -308,6 +319,14 @@ function result(response, exact) {
   // `exact` is false for a response read from the shared buffer, whose length is longer than the response.
   if (exact && reader.pos !== typedArrayLength.call(response)) throw new (CLASSES[1] || OaError)(1, 'trailing bytes in the response');
   return value;
+}
+
+// Decodes a response the caller holds, which is untrusted: it must be a Uint8Array whose status byte says success, and it is decoded from a copy so that nothing the object redefines can change what is read.
+function decodeSuccess(response) {
+  if (!isUint8Array(response)) throw new TypeError('response must be a Uint8Array');
+  const copy = new Uint8Array(response);
+  if (copy[0] !== 0) throw new (CLASSES[1] || OaError)(1, 'not a successful response');
+  return result(copy, true);
 }
 
 // A call with the wrong number of arguments is a TypeError, as it is in Python; without the check a missing argument would be encoded as null.

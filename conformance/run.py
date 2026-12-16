@@ -181,6 +181,32 @@ def main():
         def __float__(self):
             return 99.0
 
+    # A response the core would never produce is refused as Malformed, not decoded: a repeated map key, and invalid UTF-8 in a string or a key.
+    crafted = {
+        "a repeated map key": bytes.fromhex("0008020000000100000061030100000000000000" + "0100000061030200000000000000"),
+        "invalid UTF-8 in a string": bytes.fromhex("00050100000080"),
+        "invalid UTF-8 in a map key": bytes.fromhex("000801000000010000008003" + "0100000000000000"),
+    }
+    real_native = oa._native_call
+    try:
+        for label, response in crafted.items():
+            oa._native_call = lambda op, payload, response=response: response
+            try:
+                oa.echo(None)
+                failures += 1
+                print("FAIL a response with " + label + " was decoded")
+            except oa.Malformed:
+                pass
+    finally:
+        oa._native_call = real_native
+    # A dict is read through its iteration and counted from the items written, as a list is.
+    class LyingDict(dict):
+        def items(self):
+            return iter([("x", 1)])
+
+    if oa.echo(LyingDict({"a": 2})) != {"x": 1}:
+        failures += 1
+        print("FAIL a dict whose iteration disagrees with its contents was not encoded consistently")
     # An object that sets __class__ passes isinstance but is not that type; it must be refused on every path, whatever its conversion methods answer.
     class FakeInt:
         __class__ = int
