@@ -1,0 +1,232 @@
+//! The wire codec. See `docs/wire-format.md` for the format.
+
+use crate::{Code, Error, Value};
+
+const NULL: u8 = 0;
+const FALSE: u8 = 1;
+const TRUE: u8 = 2;
+const INT: u8 = 3;
+const FLOAT: u8 = 4;
+const STR: u8 = 5;
+const BYTES: u8 = 6;
+const LIST: u8 = 7;
+const MAP: u8 = 8;
+
+/// The deepest nesting the decoder accepts, so that a hostile input cannot exhaust the stack.
+pub const MAX_DEPTH: usize = 64;
+
+/// Appends the encoding of `value`.
+pub fn encode(value: &Value, out: &mut Vec<u8>) {
+    match value {
+        Value::Null => out.push(NULL),
+        Value::Bool(false) => out.push(FALSE),
+        Value::Bool(true) => out.push(TRUE),
+        Value::Int(n) => {
+            out.push(INT);
+            out.extend_from_slice(&n.to_le_bytes());
+        }
+        Value::Float(x) => {
+            out.push(FLOAT);
+            // Every NaN is written as one canonical bit pattern so that backends agree byte for byte.
+            let bits = if x.is_nan() {
+                0x7ff8_0000_0000_0000u64
+            } else {
+                x.to_bits()
+            };
+            out.extend_from_slice(&bits.to_le_bytes());
+        }
+        Value::Str(s) => {
+            out.push(STR);
+            put_len(s.len(), out);
+            out.extend_from_slice(s.as_bytes());
+        }
+        Value::Bytes(b) => {
+            out.push(BYTES);
+            put_len(b.len(), out);
+            out.extend_from_slice(b);
+        }
+        Value::List(items) => {
+            out.push(LIST);
+            put_len(items.len(), out);
+            for item in items {
+                encode(item, out);
+            }
+        }
+        Value::Map(entries) => {
+            out.push(MAP);
+            put_len(entries.len(), out);
+            for (key, item) in entries {
+                put_len(key.len(), out);
+                out.extend_from_slice(key.as_bytes());
+                encode(item, out);
+            }
+        }
+    }
+}
+
+fn put_len(len: usize, out: &mut Vec<u8>) {
+    // A length above u32::MAX cannot be produced by a request the decoder accepted, so truncation is unreachable from the wire.
+    out.extend_from_slice(&(len as u32).to_le_bytes());
+}
+
+/// Decodes exactly one value and rejects trailing bytes.
+pub fn decode(input: &[u8]) -> Result<Value, Error> {
+    let mut reader = Reader { input, pos: 0 };
+    let value = reader.value(0)?;
+    if reader.pos != input.len() {
+        return Err(malformed("trailing bytes"));
+    }
+    Ok(value)
+}
+
+fn malformed(message: &str) -> Error {
+    Error::new(Code::Malformed, message)
+}
+
+struct Reader<'a> {
+    input: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], Error> {
+        let end = self
+            .pos
+            .checked_add(n)
+            .ok_or_else(|| malformed("length overflow"))?;
+        if end > self.input.len() {
+            return Err(malformed("truncated input"));
+        }
+        let slice = &self.input[self.pos..end];
+        self.pos = end;
+        Ok(slice)
+    }
+
+    fn u32(&mut self) -> Result<usize, Error> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    }
+
+    fn string(&mut self) -> Result<String, Error> {
+        let len = self.u32()?;
+        let bytes = self.take(len)?;
+        String::from_utf8(bytes.to_vec()).map_err(|_| malformed("invalid utf-8"))
+    }
+
+    fn value(&mut self, depth: usize) -> Result<Value, Error> {
+        if depth > MAX_DEPTH {
+            return Err(Error::new(Code::Limit, "nesting too deep"));
+        }
+        let tag = self.take(1)?[0];
+        match tag {
+            NULL => Ok(Value::Null),
+            FALSE => Ok(Value::Bool(false)),
+            TRUE => Ok(Value::Bool(true)),
+            INT => {
+                let b = self.take(8)?;
+                Ok(Value::Int(i64::from_le_bytes(b.try_into().unwrap())))
+            }
+            FLOAT => {
+                let b = self.take(8)?;
+                Ok(Value::Float(f64::from_bits(u64::from_le_bytes(
+                    b.try_into().unwrap(),
+                ))))
+            }
+            STR => Ok(Value::Str(self.string()?)),
+            BYTES => {
+                let len = self.u32()?;
+                Ok(Value::Bytes(self.take(len)?.to_vec()))
+            }
+            LIST => {
+                let count = self.u32()?;
+                // Each item takes at least one byte, so a count above the remaining input is malformed. This also bounds the allocation.
+                if count > self.input.len() - self.pos {
+                    return Err(malformed("list count exceeds input"));
+                }
+                let mut items = Vec::with_capacity(count);
+                for _ in 0..count {
+                    items.push(self.value(depth + 1)?);
+                }
+                Ok(Value::List(items))
+            }
+            MAP => {
+                let count = self.u32()?;
+                // Each entry takes at least five bytes (a key length and a tag).
+                if count > (self.input.len() - self.pos) / 5 {
+                    return Err(malformed("map count exceeds input"));
+                }
+                let mut entries = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let key = self.string()?;
+                    let item = self.value(depth + 1)?;
+                    entries.push((key, item));
+                }
+                Ok(Value::Map(entries))
+            }
+            _ => Err(malformed("unknown tag")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_every_variant() {
+        let value = Value::List(vec![
+            Value::Null,
+            Value::Bool(true),
+            Value::Int(i64::MIN),
+            Value::Float(1.5),
+            Value::Str("héllo".into()),
+            Value::Bytes(vec![0, 255]),
+            Value::Map(vec![("k".into(), Value::List(vec![]))]),
+        ]);
+        let mut out = Vec::new();
+        encode(&value, &mut out);
+        assert_eq!(decode(&out).unwrap(), value);
+    }
+
+    #[test]
+    fn every_nan_encodes_identically() {
+        let mut a = Vec::new();
+        let mut b = Vec::new();
+        encode(&Value::Float(f64::NAN), &mut a);
+        encode(&Value::Float(f64::from_bits(0x7ff8_0000_0000_0001)), &mut b);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn rejects_truncated_trailing_and_unknown() {
+        assert_eq!(decode(&[INT, 1, 2]).unwrap_err().code, Code::Malformed);
+        assert_eq!(decode(&[NULL, NULL]).unwrap_err().code, Code::Malformed);
+        assert_eq!(decode(&[99]).unwrap_err().code, Code::Malformed);
+        assert_eq!(decode(&[]).unwrap_err().code, Code::Malformed);
+    }
+
+    #[test]
+    fn a_huge_declared_count_does_not_allocate() {
+        let input = [LIST, 0xff, 0xff, 0xff, 0xff];
+        assert_eq!(decode(&input).unwrap_err().code, Code::Malformed);
+        let input = [MAP, 0xff, 0xff, 0xff, 0xff];
+        assert_eq!(decode(&input).unwrap_err().code, Code::Malformed);
+    }
+
+    #[test]
+    fn rejects_excess_nesting_without_overflowing_the_stack() {
+        let mut input = Vec::new();
+        for _ in 0..10_000 {
+            input.push(LIST);
+            input.extend_from_slice(&1u32.to_le_bytes());
+        }
+        input.push(NULL);
+        assert_eq!(decode(&input).unwrap_err().code, Code::Limit);
+    }
+
+    #[test]
+    fn rejects_invalid_utf8() {
+        let input = [STR, 1, 0, 0, 0, 0xff];
+        assert_eq!(decode(&input).unwrap_err().code, Code::Malformed);
+    }
+}

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "name": "oa",
+  "errors": [
+    { "code": 1, "name": "Malformed", "doc": "The input bytes are not a valid encoded value." },
+    { "code": 2, "name": "UnknownOperation", "doc": "No operation has the given identifier." },
+    { "code": 3, "name": "BadArguments", "doc": "The arguments do not match the operation's parameters." },
+    { "code": 4, "name": "Domain", "doc": "The arguments are valid but the operation is undefined for them." },
+    { "code": 5, "name": "Limit", "doc": "The input exceeds a documented limit." }
+  ],
+  "operations": [
+    {
+      "id": 0,
+      "name": "add",
+      "doc": "Adds two integers. Fails with Domain if the sum does not fit in 64 bits.",
+      "params": [{ "name": "a", "type": "i64" }, { "name": "b", "type": "i64" }],
+      "result": "i64"
+    },
+    {
+      "id": 1,
+      "name": "sum_f64",
+      "doc": "Sums floating point numbers from first to last.",
+      "params": [{ "name": "values", "type": "list<f64>" }],
+      "result": "f64"
+    },
+    {
+      "id": 2,
+      "name": "concat",
+      "doc": "Joins strings in order.",
+      "params": [{ "name": "parts", "type": "list<string>" }],
+      "result": "string"
+    },
+    {
+      "id": 3,
+      "name": "checksum",
+      "doc": "The 64-bit FNV-1a hash of the bytes, reinterpreted as a signed integer.",
+      "params": [{ "name": "data", "type": "bytes" }],
+      "result": "i64"
+    },
+    {
+      "id": 4,
+      "name": "echo",
+      "doc": "Returns its argument unchanged.",
+      "params": [{ "name": "value", "type": "any" }],
+      "result": "any"
+    },
+    {
+      "id": 5,
+      "name": "divide",
+      "doc": "Integer division truncating toward zero. Fails with Domain on a zero divisor or overflow.",
+      "params": [{ "name": "a", "type": "i64" }, { "name": "b", "type": "i64" }],
+      "result": "i64"
+    }
+  ]
+}

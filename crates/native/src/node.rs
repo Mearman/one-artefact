@@ -1,0 +1,129 @@
+//! The Node adapter: exposes `call(op, payload)` through Node-API.
+//!
+//! Node-API is ABI-stable across Node releases, so the same compiled file serves every Node version that provides the functions resolved below.
+
+use crate::resolve;
+use std::ffi::{c_char, c_int, c_void};
+use std::ptr::null_mut;
+use std::sync::OnceLock;
+
+type Env = *mut c_void;
+type Value = *mut c_void;
+type CallbackInfo = *mut c_void;
+type Callback = unsafe extern "C" fn(Env, CallbackInfo) -> Value;
+
+struct Api {
+    create_function:
+        unsafe extern "C" fn(Env, *const c_char, usize, Callback, *mut c_void, *mut Value) -> c_int,
+    set_named_property: unsafe extern "C" fn(Env, Value, *const c_char, Value) -> c_int,
+    get_cb_info: unsafe extern "C" fn(
+        Env,
+        CallbackInfo,
+        *mut usize,
+        *mut Value,
+        *mut Value,
+        *mut *mut c_void,
+    ) -> c_int,
+    get_value_uint32: unsafe extern "C" fn(Env, Value, *mut u32) -> c_int,
+    get_buffer_info: unsafe extern "C" fn(Env, Value, *mut *mut c_void, *mut usize) -> c_int,
+    create_buffer_copy:
+        unsafe extern "C" fn(Env, usize, *const c_void, *mut *mut c_void, *mut Value) -> c_int,
+    throw_type_error: unsafe extern "C" fn(Env, *const c_char, *const c_char) -> c_int,
+}
+
+fn api() -> Option<&'static Api> {
+    static API: OnceLock<Option<Api>> = OnceLock::new();
+    API.get_or_init(|| unsafe {
+        Some(Api {
+            create_function: resolve::function(c"napi_create_function")?,
+            set_named_property: resolve::function(c"napi_set_named_property")?,
+            get_cb_info: resolve::function(c"napi_get_cb_info")?,
+            get_value_uint32: resolve::function(c"napi_get_value_uint32")?,
+            get_buffer_info: resolve::function(c"napi_get_buffer_info")?,
+            create_buffer_copy: resolve::function(c"napi_create_buffer_copy")?,
+            throw_type_error: resolve::function(c"napi_throw_type_error")?,
+        })
+    })
+    .as_ref()
+}
+
+// napi_ok
+const OK: c_int = 0;
+// NAPI_AUTO_LENGTH
+const AUTO_LENGTH: usize = usize::MAX;
+
+unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
+    let Some(api) = api() else { return null_mut() };
+    let usage = || {
+        (api.throw_type_error)(
+            env,
+            null_mut::<c_char>() as *const c_char,
+            c"call(op: number, payload: Buffer)".as_ptr(),
+        );
+        null_mut()
+    };
+    let mut argc: usize = 2;
+    let mut argv: [Value; 2] = [null_mut(); 2];
+    if (api.get_cb_info)(
+        env,
+        info,
+        &mut argc,
+        argv.as_mut_ptr(),
+        null_mut(),
+        null_mut(),
+    ) != OK
+        || argc != 2
+    {
+        return usage();
+    }
+    let mut op: u32 = 0;
+    if (api.get_value_uint32)(env, argv[0], &mut op) != OK {
+        return usage();
+    }
+    let mut data: *mut c_void = null_mut();
+    let mut length: usize = 0;
+    if (api.get_buffer_info)(env, argv[1], &mut data, &mut length) != OK {
+        return usage();
+    }
+    let input = if length == 0 {
+        &[][..]
+    } else {
+        std::slice::from_raw_parts(data as *const u8, length)
+    };
+    let response = oa_core::handle(op, input);
+    let mut out_data: *mut c_void = null_mut();
+    let mut result: Value = null_mut();
+    if (api.create_buffer_copy)(
+        env,
+        response.len(),
+        response.as_ptr() as *const c_void,
+        &mut out_data,
+        &mut result,
+    ) != OK
+    {
+        return usage();
+    }
+    result
+}
+
+/// The registration entry point Node looks up in a loaded addon.
+///
+/// # Safety
+/// Called by Node with a valid environment and exports object.
+#[no_mangle]
+pub unsafe extern "C" fn napi_register_module_v1(env: Env, exports: Value) -> Value {
+    let Some(api) = api() else { return exports };
+    let mut function: Value = null_mut();
+    if (api.create_function)(
+        env,
+        c"call".as_ptr(),
+        AUTO_LENGTH,
+        node_call,
+        null_mut(),
+        &mut function,
+    ) == OK
+    {
+        (api.set_named_property)(env, exports, c"call".as_ptr(), function);
+    }
+    exports
+}
