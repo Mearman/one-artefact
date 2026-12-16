@@ -26,22 +26,28 @@ const cases = [
   ['a truncated response', () => Buffer.from([0, 3, 5]), 'Malformed'],
   ['a response with trailing bytes', () => Buffer.concat([ok(5n), Buffer.from([0])]), 'Malformed'],
   ['a response of another type', () => Buffer.concat([Buffer.from([0, 5]), Buffer.alloc(8)]), 'Malformed'],
+  ['an empty response', () => Buffer.alloc(0), 'Malformed'],
+  ['an error response whose value is not a code and a message', () => Buffer.from([1, 0]), 'Malformed'],
   ['an error response with trailing bytes', () => Buffer.concat([Buffer.from([1, 7, 2, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0]), Buffer.from([0])]), 'Malformed'],
 ];
 
 let failed = 0;
-for (const [label, answer, expected] of cases) {
-  const oa = load(answer);
-  let got;
-  try {
-    got = oa.add(2n, 3n);
-  } catch (error) {
-    got = error.constructor.name;
-  }
-  if (got !== expected) {
-    failed++;
-    console.error('FAIL ' + label + ': expected ' + String(expected) + ', got ' + String(got));
+for (const [path, call] of [['integer', (oa) => oa.add(2n, 3n)], ['generic', (oa) => oa.echo(null)]]) {
+  for (const [label, answer, expected] of cases) {
+    // The generic path has no integer to return from the well-formed response.
+    if (path === 'generic' && typeof expected !== 'string') continue;
+    const oa = load(answer);
+    let got;
+    try {
+      got = call(oa);
+    } catch (error) {
+      got = error.constructor.name;
+    }
+    if (got !== expected) {
+      failed++;
+      console.error('FAIL ' + path + ' path, ' + label + ': expected ' + String(expected) + ', got ' + String(got));
+    }
   }
 }
 if (failed > 0) process.exit(1);
-console.log('integer path: refuses responses that are not exactly an integer');
+console.log('faulty backend: the integer and generic paths refuse a response that is not what the core would answer');

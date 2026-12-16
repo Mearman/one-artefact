@@ -86,11 +86,11 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
         elif issubclass(type(value), bytearray):
             raw = value if type(value) is bytearray else bytearray.__getitem__(value, slice(None))
         else:
-            # Only a one-dimensional view of unsigned bytes, the same input the JavaScript facades accept as a Uint8Array (an Int8Array is refused there), and a released one is a TypeError as it is there.
+            # Only a one-dimensional view of unsigned bytes (strided included, which is copied contiguous), the same input the JavaScript facades accept as a Uint8Array (an Int8Array is refused there), and a released one is a TypeError as it is there.
             try:
                 if value.ndim != 1 or value.format != "B":
                     raise TypeError("expected bytes")
-                raw = value.cast("B")
+                raw = value.tobytes()
             except ValueError:
                 raise TypeError("expected bytes") from None
         out.append(6)
@@ -292,6 +292,8 @@ def _call(op: int, types: tuple, args: tuple) -> Any:
     for value, t in zip(args, types):
         _enc(out, value, t)
     response = _native_call(op, bytes(out))
+    if not response:
+        raise _refuse(1, "empty response")
     if response[0] == 0:
         return _result(response)
     return _fail(response)

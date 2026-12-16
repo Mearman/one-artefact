@@ -173,6 +173,15 @@ def corpus():
     # A list counts as one value and each item as another, so a list of 2^22 - 1 nulls holds exactly the value limit, which is decoded, and one more item is past it.
     for items in ((1 << 22) - 1, 1 << 22, (1 << 22) + 1):
         frames.append((4, bytes([7]) + struct.pack("<I", items) + bytes(items)))
+    # Each counted value at the edge of its bound: the count that exactly fits the remaining bytes and the count one past it, for a list, a map and packed floats.
+    frames.append((4, bytes([7]) + struct.pack("<I", 3) + bytes(3)))
+    frames.append((4, bytes([7]) + struct.pack("<I", 4) + bytes(3)))
+    frames.append((4, bytes([8]) + struct.pack("<I", 1) + bytes(5)))
+    frames.append((4, bytes([8]) + struct.pack("<I", 1) + bytes(4)))
+    frames.append((4, bytes([8]) + struct.pack("<I", 2) + bytes(5) + bytes([1, 0, 0, 0, 97])))
+    frames.append((4, bytes([8]) + struct.pack("<I", 2) + bytes(9)))
+    frames.append((4, bytes([9]) + struct.pack("<I", 1) + bytes(8)))
+    frames.append((4, bytes([9]) + struct.pack("<I", 2) + bytes(8)))
     # A map with a repeated key, which the decoder refuses.
     frames.append((4, bytes.fromhex("0701000000080200000001000000610301000000000000000100000061030200000000000000")))
     # A string or bytes length near 2^32: adding it to the read position overflows a 32-bit address and not a 64-bit one, so a decoder that adds before comparing answers differently on wasm32 and on a 64-bit host.
