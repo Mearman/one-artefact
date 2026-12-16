@@ -8,7 +8,7 @@ Requirements served: R2 (native speed), R5 (version reach), R6 (restricted hosts
 
 ## Evidence
 
-`bench/bench.js` run once per backend ([measurements](../measurements.md)): native costs less than wasm for a call that moves almost no data (a facade `add` at about 36 to 63 times its baseline against 60 to 135), for echoes of 64 KiB and 4 MiB (several times less) and for summing floats (up to about two to three times less at 100,000 elements). For a 1 KiB echo wasm is as cheap or cheaper, by less than the spread between runs.
+`bench/compare_backends.js` loads both backends in one process and times each pair of calls back to back ([measurements](../measurements.md)): the median cost of wasm over native is about 1.7 to 1.9 for a facade `add`, about 4 for a 64 KiB and a 4 MiB echo, about 1.5 for a 1 KiB echo and between 1.4 and 2 for summing floats. The rounds of the 1 KiB echo and the 1,000-float sum overlap, so for those two the native advantage is within the spread; for the rest it is not.
 
 An earlier measurement had the order reversed for a call that moves almost no data, before the facade read integers through a reused scratch array and before the Node response buffer was caller-owned ([decision 0006](0006-let-the-caller-own-the-response-buffer.md)). Both costs were facade costs, not backend costs, and the decision was rechecked after removing them.
 
@@ -16,6 +16,6 @@ The conformance suite passes on both backends, so the choice never changes a res
 
 ## Rejected alternatives
 
-- **Choosing per call by payload size.** It keeps both backends loaded, adds a branch to every call and makes timing depend on the argument, and the measurement above shows no call where wasm wins by more than the spread, and the one call where it is not slower is the cheapest to move. Revisit if a measurement finds one.
-- **Wasm first.** Slower in every measured call except a 1 KiB echo, and several times slower for a 64 KiB echo.
+- **Choosing per call by payload size.** It keeps both backends loaded, adds a branch to every call and makes timing depend on the argument, and the measurement above shows no call where wasm wins by more than the spread. Revisit if a measurement finds one.
+- **Wasm first.** Slower in the median of every measured call, about four times for a 64 KiB echo, and level with native in some rounds of the 1 KiB echo.
 - **A wasm backend for Python.** It needs a third-party engine in the consumer, which R8 forbids. See [architecture](../architecture.md) for what that leaves unsupported.
