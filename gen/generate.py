@@ -199,7 +199,7 @@ def js_integer_function(op, params, names):
         "/** %(doc)s */\nfunction %(name)s(%(names)s) {\n  arity(arguments.length, %(count)d, '%(name)s');\n%(sets)s\n"
         "  const _response = rawCall(%(id)d, _fb_%(name)s);\n"
         "  if (_response[0] === 0) return _response[1] === 3 && rawLength === 10 ? readInt64(_response, 2) : badResult();\n"
-        "  return fail(_response.subarray(0, rawLength), true);\n}\n"
+        "  return fail(_response.subarray(0, rawLength));\n}\n"
     ) % {"name": op["name"], "size": size, "count": len(params), "tags": tags, "doc": op["doc"], "names": names, "sets": sets, "id": op["id"]}
 
 

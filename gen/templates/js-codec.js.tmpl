@@ -27,7 +27,8 @@ const ERROR_NAMES = {@@NAME_TABLE@@};
 const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
 const typedArrayLength = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'length').get;
 const typedArrayTag = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag).get;
-const typedArraySubarray = typedArrayPrototype.subarray;
+const typedArrayBuffer = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'buffer').get;
+const typedArrayByteOffset = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'byteOffset').get;
 const mapSize = Object.getOwnPropertyDescriptor(Map.prototype, 'size').get;
 
 // True for a Uint8Array or a Buffer of any realm and for a subclass of either, and false for a proxy of one: the tag getter answers from the internal slot and is undefined for anything else.
@@ -99,7 +100,8 @@ class Writer {
   // Copies the first `n` bytes of `source`, where `n` is a length the caller read once: a view over memory that another thread can grow or shrink would otherwise be read at a different length each time.
   bytes(source, n) {
     this.reserve(n);
-    this.buffer.set(typedArraySubarray.call(source, 0, n), this.length);
+    // A view over the same memory built by this module's own Uint8Array, never `source.subarray`, which constructs its result through the source's own constructor and so returns other bytes for a subclass whose constructor differs.
+    this.buffer.set(new Uint8Array(typedArrayBuffer.call(source), typedArrayByteOffset.call(source), n), this.length);
     this.length += n;
   }
   result() {
@@ -340,11 +342,10 @@ class Reader {
 }
 
 // Decodes the value after the status byte and rejects bytes left over, as the core's decoder does.
-function result(response, exact) {
+function result(response) {
   const reader = new Reader(response, 1);
   const value = reader.value(0);
-  // `exact` is false for a response read from the shared buffer, whose length is longer than the response.
-  if (exact && reader.pos !== typedArrayLength.call(response)) refuse(1, 'trailing bytes in the response');
+  if (reader.pos !== typedArrayLength.call(response)) refuse(1, 'trailing bytes in the response');
   return value;
 }
 
@@ -353,7 +354,7 @@ function decodeSuccess(response) {
   if (!isUint8Array(response)) throw new TypeError('response must be a Uint8Array');
   const copy = new Uint8Array(response);
   if (copy[0] !== 0) refuse(1, 'not a successful response');
-  return result(copy, true);
+  return result(copy);
 }
 
 // A call with the wrong number of arguments is a TypeError, as it is in Python; without the check a missing argument would be encoded as null.
@@ -366,8 +367,8 @@ function badResult() {
   throw new (CLASSES[1] || OaError)(1, 'unexpected result type');
 }
 
-function fail(response, exact) {
-  const value = result(response, exact);
+function fail(response) {
+  const value = result(response);
   if (!Array.isArray(value) || value.length !== 2 || typeof value[0] !== 'bigint' || typeof value[1] !== 'string') refuse(1, 'malformed error response');
   const Class = CLASSES[Number(value[0])] || OaError;
   throw new Class(Number(value[0]), value[1]);
@@ -379,8 +380,8 @@ function call(op, args, types) {
   w.u32(args.length);
   for (let i = 0; i < args.length; i++) writeTyped(w, args[i], types[i]);
   const response = viewCall(op, w.result());
-  if (response[0] === 0) return result(response, true);
-  return fail(response, true);
+  if (response[0] === 0) return result(response);
+  return fail(response);
 }
 
 @@FUNCTIONS@@

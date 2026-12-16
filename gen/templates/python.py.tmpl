@@ -86,9 +86,9 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
         elif issubclass(type(value), bytearray):
             raw = value if type(value) is bytearray else bytearray.__getitem__(value, slice(None))
         else:
-            # Only a one-dimensional view of bytes, the same input the JavaScript facades accept as a Uint8Array, and a released one is a TypeError as it is there.
+            # Only a one-dimensional view of unsigned bytes, the same input the JavaScript facades accept as a Uint8Array (an Int8Array is refused there), and a released one is a TypeError as it is there.
             try:
-                if value.ndim != 1 or value.format not in ("B", "b", "c"):
+                if value.ndim != 1 or value.format != "B":
                     raise TypeError("expected bytes")
                 raw = value.cast("B")
             except ValueError:

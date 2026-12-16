@@ -30,6 +30,7 @@
       case 'm': return new Map(body.map(function (pair) { return [pair[0], toValue(pair[1])]; }));
       case 'repeat_bytes': return fromHex(body.hex.repeat(body.count));
       case 'range_ints': return Array.from({ length: body }, function (_, i) { return BigInt(i); });
+      case 'nested_map': { let value = new Map(); for (let i = 1; i < body; i++) value = new Map([['k', value]]); return value; }
       case 'nested': { let value = []; for (let i = 1; i < body; i++) value = [value]; return value; }
       default: throw new Error('unknown tag ' + tag);
     }
