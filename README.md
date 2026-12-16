@@ -14,14 +14,15 @@ Library authors who ship a native-speed core to more than one language ecosystem
 - Python 3.8 or later, and Node 10.4 or later (the first release with `BigInt`), to run the built packages
 - [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
 - A POSIX shell for `scripts/gate.sh` (Git Bash on Windows)
+- [`just`](https://github.com/casey/just), optional: the `justfile` names the commands below (`just build`, `just gate`, `just bench`, `just lint`, `just fmt`, `just test-generator`; `just` alone lists them). Each recipe is one line over a script, so everything also runs without it. `just` is used rather than `make` because it runs the same on Windows, where `make` is not installed by default.
 
 ## Build and use
 
 ```sh
-python3 scripts/build.py
+just build
 ```
 
-Run it from the repository root. It writes three packages under `dist/`: `dist/python/oa`, `dist/node/oa` and `dist/web/oa` (an ES module for browsers: `await load()` once, then call the same functions). Use them straight from there.
+That is `python3 scripts/build.py`. Run it from the repository root. It writes three packages under `dist/`: `dist/python/oa`, `dist/node/oa` and `dist/web/oa` (an ES module for browsers: `await load()` once, then call the same functions). Use them straight from there.
 
 ```sh
 PYTHONPATH=dist/python python3 -c "import oa; print(oa.add(2, 3))"
@@ -35,16 +36,16 @@ The operations come from `schema/api.json`. Add an entry there, implement it in 
 ## Check it
 
 ```sh
-sh scripts/gate.sh
+just gate
 ```
 
-The gate checks the documents, formats and lints the Rust, runs its unit tests, builds everything and runs one conformance suite against every backend. Its first experiment prints a line `resolved at link time FAILED` for Python: that is the expected result, which [decision 0001](docs/decisions/0001-one-file-resolving-host-functions-at-run-time.md) explains, and the gate still exits 0. Browser conformance runs only where `OA_BROWSERS` names the engines. CI runs the same script on Linux, macOS and Windows, then runs the conformance suite on a matrix of older and newer Python and Node releases.
+That is `sh scripts/gate.sh`. The gate checks the documents, formats and lints the Rust, runs its unit tests, builds everything and runs one conformance suite against every backend. Its first experiment prints a line `resolved at link time FAILED` for Python: that is the expected result, which [decision 0001](docs/decisions/0001-one-file-resolving-host-functions-at-run-time.md) explains, and the gate still exits 0. Browser conformance runs only where `OA_BROWSERS` names the engines. CI runs the same script on Linux, macOS and Windows, then runs the conformance suite on a matrix of older and newer Python and Node releases.
 
 ```sh
-python3 bench/bench.py dist/python
-OA_BACKEND=native node bench/bench.js dist/node/oa
-OA_BACKEND=wasm node bench/bench.js dist/node/oa
+just bench
 ```
+
+That builds, then runs `bench/bench.py`, `bench/bench.js` once per backend, `bench/compare_backends.js` and `bench/process_boundary.py`; [measurements](docs/measurements.md) lists the exact commands.
 
 The benchmarks print every cost as a ratio to a baseline measured in the same process, which cancels the clock speed of the machine. Expect the orderings the decision records cite to hold on another machine, not the digits.
 

@@ -37,9 +37,10 @@ jobs:
           "$RUNNER_TEMP/browsers/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
           echo "NODE_PATH=$RUNNER_TEMP/browsers/node_modules" >> "$GITHUB_ENV"
           echo "OA_BROWSERS=chromium firefox webkit" >> "$GITHUB_ENV"
+      - uses: extractions/setup-just@v4
       - name: gate
         shell: bash
-        run: sh scripts/gate.sh
+        run: just gate
       - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.os }}
