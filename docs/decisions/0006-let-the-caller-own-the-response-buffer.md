@@ -8,7 +8,7 @@ Requirements served: R2 (native speed).
 
 ## Evidence
 
-`bench/bench.js` times the raw native call with a prebuilt request in both forms ([measurements](../measurements.md)): returning a new Buffer costs about ten times as much as writing into a caller-owned buffer, so allocating the response is nearly all of the call. The facade `add` uses the caller-owned form. The conformance suite passes with the new path on every Node version of the CI compatibility matrix.
+`bench/bench.js` times the raw native call with a prebuilt request in both forms ([measurements](../measurements.md)): returning a new Buffer costs several times as much (about seven to nine in the runs) as writing into a caller-owned buffer, so allocating the response is most of the call. That factor was measured on one Linux host and is smaller on another, but the order holds. The facade `add` uses the caller-owned form. The conformance suite passes with the new path on every Node version of the CI compatibility matrix.
 
 ## Rejected alternatives
 
