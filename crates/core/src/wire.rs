@@ -160,7 +160,8 @@ impl<'a> Reader<'a> {
                 if count > self.input.len() - self.pos {
                     return Err(malformed("list count exceeds input"));
                 }
-                let mut items = Vec::with_capacity(count);
+                // No reservation from the declared count: nested lists would each reserve it at once. The vector grows as elements are actually read.
+                let mut items = Vec::new();
                 for _ in 0..count {
                     items.push(self.value(depth + 1)?);
                 }
@@ -186,7 +187,7 @@ impl<'a> Reader<'a> {
                 if count > (self.input.len() - self.pos) / 5 {
                     return Err(malformed("map count exceeds input"));
                 }
-                let mut entries = Vec::with_capacity(count);
+                let mut entries = Vec::new();
                 for _ in 0..count {
                     let key = self.string()?;
                     let item = self.value(depth + 1)?;
@@ -208,6 +209,7 @@ mod tests {
         let value = Value::List(vec![
             Value::Null,
             Value::Bool(true),
+            Value::Bool(false),
             Value::Int(i64::MIN),
             Value::Float(1.5),
             Value::Str("héllo".into()),
@@ -278,6 +280,19 @@ mod tests {
             input.extend_from_slice(&1u32.to_le_bytes());
         }
         input.push(NULL);
+        assert_eq!(decode(&input).unwrap_err().code, Code::Limit);
+    }
+
+    #[test]
+    fn nested_lists_with_large_declared_counts_stay_small() {
+        // Every level declares nearly all of the remaining input as its count. Reserving from those counts at every level at once would need gigabytes from a few megabytes of input.
+        let total: usize = 4 << 20;
+        let mut input = Vec::new();
+        for level in 0..=MAX_DEPTH + 1 {
+            input.push(LIST);
+            input.extend_from_slice(&((total - 5 * (level + 1)) as u32).to_le_bytes());
+        }
+        input.resize(total, 0);
         assert_eq!(decode(&input).unwrap_err().code, Code::Limit);
     }
 
