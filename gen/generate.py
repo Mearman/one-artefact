@@ -46,10 +46,11 @@ def js_type_literal(t):
     return "[%s]" % ", ".join(json.dumps(part) if isinstance(part, str) else js_type_literal(part) for part in t)
 
 
+# `then` is reserved because a module or exports object with a callable `then` is a thenable, so `await import(...)` would call it with two functions and the facade would never load.
 JS_RESERVED = set(
     "await break case catch class const continue debugger default delete do else enum export extends false finally for function if implements import in "
     "instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield "
-    "arguments eval async of undefined NaN Infinity".split()
+    "arguments eval async of undefined NaN Infinity then".split()
 )
 # Globals the JavaScript templates use: a schema name that shadowed one would break the template.
 JS_GLOBALS = set(
@@ -117,6 +118,11 @@ def validate(schema):
         for bad in ('"', "*/", "\\", "\n", "\r", "@@"):
             if bad in doc:
                 problems.append("the documentation of %s %r contains %r" % (kind, name, bad))
+        # A control character (a NUL makes the Python source unparseable) or a surrogate (which cannot be written as UTF-8, so generation would fail after files were created) is refused up front.
+        for character in doc:
+            if ord(character) < 0x20 or 0xD800 <= ord(character) <= 0xDFFF:
+                problems.append("the documentation of %s %r contains the character U+%04X" % (kind, name, ord(character)))
+                break
 
     seen = set()
     for error in schema["errors"]:

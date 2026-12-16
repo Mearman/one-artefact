@@ -51,7 +51,7 @@ The two backends are compared against each other in the next section and not by 
 
 ### Native against wasm, in one process
 
-`bench/compare_backends.js` loads both backends side by side and times each pair of calls back to back, so a figure is the cost on wasm divided by the cost on native for the same call. It is the median over nine rounds of the ratio within a round; the range is the spread between rounds.
+`bench/compare_backends.js` loads both backends side by side and times each pair of calls back to back, so a figure is the cost on wasm divided by the cost on native for the same call. It is the median over the rounds (their number is `ROUNDS` in the script) of the ratio within a round; the range is the spread between rounds.
 
 | Call | Wasm cost over native cost | Range between rounds |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ The two backends are compared against each other in the next section and not by 
 | sum 1,000 floats | 1.4 | 0.8 to 2.0 |
 | sum 100,000 floats | 1.9 to 2.1 | 0.7 to 4.2 |
 
-For a raw call, returning a new Buffer costs about six times as much as writing into a caller-owned buffer (5.8 and 6.8 in two runs, individual rounds 5.2 to 9.9). That is the comparison behind [decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md). [Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: wasm costs more than native in the median of every row, and for the 1 KiB echo and the sum over 1,000 floats some rounds put them level.
+For a raw call, returning a new Buffer costs about six times as much as writing into a caller-owned buffer (5.8 and 6.8 in two runs, individual rounds 5.2 to 9.9). That is the comparison behind [decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md). [Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: wasm costs more than native in the median of every row, and for the 1 KiB echo and the two float sums some rounds put them level or wasm ahead.
 
 A call that moves almost no data costs tens of times its baseline because a call across the boundary is a function call into native code with allocation and framing on both sides, against a function call that returns its argument.
 

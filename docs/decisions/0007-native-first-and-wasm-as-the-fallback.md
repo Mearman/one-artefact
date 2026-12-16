@@ -8,7 +8,7 @@ Requirements served: R2 (native speed), R5 (version reach), R6 (restricted hosts
 
 ## Evidence
 
-`bench/compare_backends.js` loads both backends in one process and times each pair of calls back to back ([measurements](../measurements.md)): the median cost of wasm over native is about 1.7 to 1.9 for a facade `add`, about 4 for a 64 KiB and a 4 MiB echo, about 1.5 for a 1 KiB echo and between 1.4 and 2 for summing floats. The rounds of the 1 KiB echo and the 1,000-float sum overlap, so for those two the native advantage is within the spread; for the rest it is not.
+`bench/compare_backends.js` loads both backends in one process and times each pair of calls back to back ([measurements](../measurements.md)): the median cost of wasm over native is about 1.7 to 1.9 for a facade `add`, about 4 for a 64 KiB and a 4 MiB echo, about 1.5 for a 1 KiB echo and between 1.4 and 2.1 for summing floats. Three comparisons had rounds at or below 1, where wasm was as cheap as native or cheaper: the 1 KiB echo, the sum over 1,000 floats and the sum over 100,000 floats. For those three the native advantage is within the spread; for the facade `add` and the two larger echoes it is not.
 
 An earlier measurement had the order reversed for a call that moves almost no data, before the facade read integers through a reused scratch array and before the Node response buffer was caller-owned ([decision 0006](0006-let-the-caller-own-the-response-buffer.md)). Both costs were facade costs, not backend costs, and the decision was rechecked after removing them.
 
