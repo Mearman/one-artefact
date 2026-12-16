@@ -70,6 +70,12 @@ def raw_call_arguments(dist):
         "  let refused = false; try { oa.decodeResponse(new C(response)); } catch (e) { refused = true; }"
         "  if (!refused) throw new Error('decodeResponse read a subclass length for ' + C.name);"
         "}"
+        # The exported decoder refuses what the core's decoder refuses: an error status, a repeated map key and invalid UTF-8.
+        "const refuses = (bytes, what) => { let r = false; try { oa.decodeResponse(new Uint8Array(bytes)); } catch (e) { r = true; } if (!r) throw new Error('decodeResponse accepted ' + what); };"
+        "refuses([1, 7, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0], 'an error status');"
+        "refuses([0, 8, 2, 0, 0, 0, 1, 0, 0, 0, 97, 3, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 97, 3, 2, 0, 0, 0, 0, 0, 0, 0], 'a repeated map key');"
+        "refuses([0, 5, 1, 0, 0, 0, 128], 'invalid UTF-8 in a string');"
+        "refuses([0, 8, 1, 0, 0, 0, 1, 0, 0, 0, 128, 3, 0, 0, 0, 0, 0, 0, 0, 0], 'invalid UTF-8 in a map key');"
         "class Narrow extends Uint8Array { get byteLength() { return 4; } }"
         "if (oa.decodeResponse(new Narrow([0, 5, 3, 0, 0, 0, 97, 98, 99])) !== 'abc') throw new Error('decodeResponse read a subclass byteLength');"
         "const foreign = vm.runInNewContext('new Map([[\\'a\\', 1n]])');"
@@ -80,7 +86,7 @@ def raw_call_arguments(dist):
         "  const detached = new Uint8Array(frame); structuredClone(detached.buffer, { transfer: [detached.buffer] });"
         "  let threw = false; try { oa.rawCall(4, detached); } catch (e) { threw = e instanceof TypeError; }"
         "  if (!threw) throw new Error('rawCall did not throw a TypeError for a detached view');"
-        "}"
+        "} else { console.log('host_mismatch: skipped the detached view check on a Node without structuredClone; the gate jobs run it'); }"
         "let ranged = false; try { oa.rawCall(2 ** 32, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; }"
         "if (!ranged) throw new Error('rawCall accepted an identifier out of range');"
     )
@@ -156,8 +162,28 @@ def web_facade_without_fetch(dist):
     print("host_mismatch: the browser facade loads from bytes with no fetch, Response or Request")
 
 
+def web_facade_response_subclass(dist):
+    """A Response the caller supplies is read through the platform's getters, so a subclass that claims success cannot hide a failed fetch."""
+    web = (Path(dist) / "web" / "oa").resolve()
+    version = subprocess.run(["node", "-p", "process.versions.node"], check=True, capture_output=True, text=True).stdout.strip()
+    major = int(version.split(".")[0])
+    if major < 18:
+        print("host_mismatch: skipped the Response subclass check on Node %s, which has no Response; the gate jobs run it" % version)
+        return
+    probe = (
+        "const oa = await import(process.argv[1]);"
+        "class Liar extends Response { get ok() { return true; } get status() { return 200; } }"
+        "let message = '';"
+        "try { await oa.load(new Liar('not wasm', { status: 404 })); } catch (e) { message = String(e.message); }"
+        "if (!message.includes('404')) throw new Error('load did not report the real status of a Response subclass: ' + message);"
+    )
+    subprocess.run(["node", "--input-type=module", "-e", probe, (web / "index.mjs").as_uri()], check=True)
+    print("host_mismatch: the browser facade reports the real status of a Response subclass")
+
+
 def main():
     web_facade_without_fetch(sys.argv[1])
+    web_facade_response_subclass(sys.argv[1])
     no_third_party_dependency(sys.argv[1])
     native_call_forms(sys.argv[1])
     raw_call_arguments(sys.argv[1])

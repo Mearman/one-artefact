@@ -61,11 +61,7 @@ if (native !== undefined) {
 exports.backend = backend;
 exports.errorNames = ERROR_NAMES;
 // Decodes the result of a raw call that succeeded, with the facade's own decoder.
-exports.decodeResponse = (response) => {
-  if (!isUint8Array(response)) throw new TypeError('response must be a Uint8Array');
-  // A copy that is a plain Uint8Array, so a subclass's own `length`, `buffer` or `byteOffset` cannot change what is decoded.
-  return result(new Uint8Array(response), true);
-};
+exports.decodeResponse = decodeSuccess;
 exports.rawCall = (op, payload) => {
   // Both backends must see the same kind of argument: the wasm adapter would accept a string or an array here and the native one would not.
   if (!isUint8Array(payload)) throw new TypeError('payload must be a Uint8Array');

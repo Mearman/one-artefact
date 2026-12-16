@@ -19,16 +19,38 @@ function isArrayBuffer(value) {
   }
 }
 
-const responseOk = typeof Response === 'function' ? Object.getOwnPropertyDescriptor(Response.prototype, 'ok').get : undefined;
+// A Response a caller supplies is read through the platform's own getters and methods, which a subclass cannot redefine; one that fetch returns is the host's own object and is read directly.
+const platform =
+  typeof Response === 'function'
+    ? {
+        ok: Object.getOwnPropertyDescriptor(Response.prototype, 'ok').get,
+        status: Object.getOwnPropertyDescriptor(Response.prototype, 'status').get,
+        headers: Object.getOwnPropertyDescriptor(Response.prototype, 'headers').get,
+        header: Headers.prototype.get,
+        arrayBuffer: Response.prototype.arrayBuffer,
+      }
+    : undefined;
 function isResponse(value) {
-  if (responseOk === undefined) return false;
+  if (platform === undefined) return false;
   try {
-    responseOk.call(value);
+    platform.ok.call(value);
     return true;
   } catch (error) {
     return false;
   }
 }
+const viaPlatform = {
+  ok: (r) => platform.ok.call(r),
+  status: (r) => platform.status.call(r),
+  contentType: (r) => platform.header.call(platform.headers.call(r), 'content-type'),
+  bytes: (r) => platform.arrayBuffer.call(r),
+};
+const viaObject = {
+  ok: (r) => r.ok,
+  status: (r) => r.status,
+  contentType: (r) => r.headers.get('content-type'),
+  bytes: (r) => r.arrayBuffer(),
+};
 
 /**
  * Fetches and instantiates the wasm module. Resolves once the operations can be called.
@@ -39,13 +61,15 @@ async function load(source = new URL('./oa.wasm', import.meta.url)) {
   if (isArrayBuffer(source) || ArrayBuffer.isView(source)) {
     compiled = await WebAssembly.compile(source);
   } else {
-    const response = isResponse(source) ? source : await fetch(source);
-    if (!response.ok) throw new Error('oa: fetching the wasm module failed with status ' + response.status);
+    const supplied = isResponse(source);
+    const response = supplied ? source : await fetch(source);
+    const read = supplied ? viaPlatform : viaObject;
+    if (!read.ok(response)) throw new Error('oa: fetching the wasm module failed with status ' + read.status(response));
     // Streaming compilation needs the application/wasm media type; without it the bytes are compiled once they have all arrived.
     compiled =
-      response.headers.get('content-type') === 'application/wasm'
+      read.contentType(response) === 'application/wasm'
         ? await WebAssembly.compileStreaming(response)
-        : await WebAssembly.compile(await response.arrayBuffer());
+        : await WebAssembly.compile(await read.bytes(response));
   }
   rawCall = recoveringCaller(() => new WebAssembly.Instance(compiled, {}).exports);
   viewCall = rawCall;
@@ -62,10 +86,6 @@ function exportedRawCall(op, payload) {
   return viewCall(op, new Uint8Array(payload));
 }
 
-function decodeResponse(response) {
-  if (!isUint8Array(response)) throw new TypeError('response must be a Uint8Array');
-  // A copy that is a plain Uint8Array, so a subclass's own `length`, `buffer` or `byteOffset` cannot change what is decoded.
-  return result(new Uint8Array(response), true);
-}
+const decodeResponse = decodeSuccess;
 
 export { @@EXPORT_NAMES@@, load, backend, decodeResponse, ERROR_NAMES as errorNames, exportedRawCall as rawCall };
