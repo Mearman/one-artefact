@@ -1,10 +1,11 @@
 // Calls the wasm module through its four-function ABI. `exports` is the instance's export object; the result is a function from an operation identifier and request bytes to a Uint8Array holding exactly the response.
 function wasmCaller(exports) {
   return (op, payload) => {
-    const inPtr = exports.oa_alloc(payload.length);
+    // A wasm i32 reaches JavaScript signed, so an address at or above 2 GiB would be negative; `>>> 0` reads it as unsigned.
+    const inPtr = exports.oa_alloc(payload.length) >>> 0;
     new Uint8Array(exports.memory.buffer, inPtr, payload.length).set(payload);
-    const outPtr = exports.oa_call(op, inPtr, payload.length);
-    const outLen = exports.oa_result_len();
+    const outPtr = exports.oa_call(op, inPtr, payload.length) >>> 0;
+    const outLen = exports.oa_result_len() >>> 0;
     const response = new Uint8Array(exports.memory.buffer, outPtr, outLen).slice();
     exports.oa_free(inPtr, payload.length);
     exports.oa_free(outPtr, outLen);

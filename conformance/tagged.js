@@ -27,11 +27,7 @@
       case 's': return body;
       case 'b': return fromHex(body);
       case 'l': return body.map(toValue);
-      case 'm': {
-        const result = {};
-        for (const key of Object.keys(body)) result[key] = toValue(body[key]);
-        return result;
-      }
+      case 'm': return new Map(body.map(function (pair) { return [pair[0], toValue(pair[1])]; }));
       case 'repeat_bytes': return fromHex(body.hex.repeat(body.count));
       case 'range_ints': return Array.from({ length: body }, function (_, i) { return BigInt(i); });
       default: throw new Error('unknown tag ' + tag);
@@ -50,9 +46,8 @@
     if (typeof value === 'string') return { s: value };
     if (value instanceof Uint8Array) return { b: toHex(value) };
     if (Array.isArray(value)) return { l: value.map(toTagged) };
-    const result = {};
-    for (const key of Object.keys(value)) result[key] = toTagged(value[key]);
-    return { m: result };
+    if (value instanceof Map) return { m: Array.from(value, function (pair) { return [pair[0], toTagged(pair[1])]; }) };
+    throw new TypeError('unsupported result');
   }
 
   // Runs every case against a facade, returning one line per failure.
@@ -63,8 +58,8 @@
       try {
         actual = { ok: toTagged(oa[testCase.op].apply(null, testCase.args.map(toValue))) };
       } catch (error) {
-        if (!(error instanceof oa.OaError)) throw error;
-        actual = { error: error.name };
+        // Any error that is not the core's means the facade refused the arguments before the call.
+        actual = error instanceof oa.OaError ? { error: error.name } : { rejected: true };
       }
       const expected = 'ok' in testCase.expect ? { ok: toTagged(toValue(testCase.expect.ok)) } : testCase.expect;
       if (JSON.stringify(expected) !== JSON.stringify(actual)) {

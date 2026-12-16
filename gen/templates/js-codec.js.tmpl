@@ -2,6 +2,7 @@
 //   rawCall(op, payload)          sends one request and returns a Uint8Array whose first bytes are the response
 //   readInt64(response, offset)   reads a little-endian signed 64-bit integer as a bigint
 //   TextEncoder and TextDecoder   in scope
+// A wire map is a JavaScript Map, in both directions.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -86,8 +87,12 @@ function writeFloat(w, value) {
   w.f64(value);
 }
 
+// A lone surrogate has no UTF-8 encoding. TextEncoder would replace it silently; the other facades reject it.
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
 function writeString(w, value) {
   if (typeof value !== 'string') throw new TypeError('expected string');
+  if (LONE_SURROGATE.test(value)) throw new TypeError('string is not valid Unicode');
   const raw = encoder.encode(value);
   w.byte(5);
   w.u32(raw.length);
@@ -155,15 +160,17 @@ function writeAny(w, value) {
     for (const item of value) writeAny(w, item);
     return undefined;
   }
-  if (typeof value === 'object') {
-    const keys = Object.keys(value);
+  if (value instanceof Map) {
+    // A Map keeps insertion order for every key and has no special keys; a plain object would reorder integer-like keys and lose `__proto__`.
     w.byte(8);
-    w.u32(keys.length);
-    for (const key of keys) {
+    w.u32(value.size);
+    for (const [key, item] of value) {
+      if (typeof key !== 'string') throw new TypeError('map keys must be strings');
+      if (LONE_SURROGATE.test(key)) throw new TypeError('string is not valid Unicode');
       const raw = encoder.encode(key);
       w.u32(raw.length);
       w.bytes(raw);
-      writeAny(w, value[key]);
+      writeAny(w, item);
     }
     return undefined;
   }
@@ -212,10 +219,10 @@ class Reader {
       }
       case 8: {
         const n = this.u32();
-        const result = {};
+        const result = new Map();
         for (let i = 0; i < n; i++) {
           const key = decoder.decode(this.take(this.u32()));
-          result[key] = this.value();
+          result.set(key, this.value());
         }
         return result;
       }

@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Tests for the facade generator: every valid schema shape yields code that parses in all three languages, and every name that would shadow something the facades rely on is rejected before anything is written.
+
+Usage: test_generate.py
+"""
+import ast
+import copy
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import generate  # noqa: E402
+
+BASE = json.loads((HERE.parent / "schema" / "api.json").read_text(encoding="utf-8"))
+
+
+def operation(name, params, result="i64", op_id=100, doc="Does a thing."):
+    return {"id": op_id, "name": name, "doc": doc, "params": [{"name": p, "type": t} for p, t in params], "result": result}
+
+
+def schema_with(*operations):
+    schema = copy.deepcopy(BASE)
+    schema["operations"] += list(operations)
+    return schema
+
+
+class GeneratedCodeParses(unittest.TestCase):
+    def check(self, schema):
+        with tempfile.TemporaryDirectory() as work:
+            generate.generate(schema, work)
+            ast.parse((Path(work) / "python" / "oa" / "__init__.py").read_text(encoding="utf-8"))
+            if shutil.which("node") is None:
+                raise AssertionError("node is required to syntax-check the JavaScript facades")
+            subprocess.run(["node", "--check", str(Path(work) / "node" / "oa" / "index.js")], check=True)
+            subprocess.run(["node", "--check", "--input-type=module"], input=(Path(work) / "web" / "oa" / "index.mjs").read_bytes(), check=True)
+
+    def test_the_shipped_schema(self):
+        self.check(copy.deepcopy(BASE))
+
+    def test_an_integer_operation_with_no_parameters(self):
+        self.check(schema_with(operation("zero", [])))
+
+    def test_parameters_named_like_a_generated_local(self):
+        self.check(schema_with(operation("local", [("response", "i64"), ("frame", "i64")])))
+
+    def test_every_result_and_parameter_type(self):
+        types = ["i64", "f64", "string", "bytes", "any", "list<f64>", "list<list<string>>"]
+        self.check(schema_with(*[operation("kind%d" % i, [("a", t)], result=t, op_id=100 + i) for i, t in enumerate(types)]))
+
+
+class UnsafeSchemasAreRejected(unittest.TestCase):
+    def rejected(self, schema):
+        with tempfile.TemporaryDirectory() as work:
+            with self.assertRaises(SystemExit):
+                generate.generate(schema, work)
+            self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
+
+    def test_an_operation_named_like_a_template_function(self):
+        for name in ("call", "fail", "array", "struct", "rawCall", "load", "backend", "Writer", "readInt64"):
+            with self.subTest(name=name):
+                self.rejected(schema_with(operation(name, [("a", "i64")])))
+
+    def test_keywords_and_builtins(self):
+        for name in ("class", "if", "import", "None", "int", "bytes", "list", "function", "new", "await"):
+            with self.subTest(name=name):
+                self.rejected(schema_with(operation(name, [("a", "i64")])))
+
+    def test_a_parameter_that_would_shadow_a_helper(self):
+        for name in ("call", "fail", "checkInt", "rawCall", "writeAny"):
+            with self.subTest(name=name):
+                self.rejected(schema_with(operation("ok", [(name, "i64")])))
+
+    def test_malformed_names(self):
+        for name in ("", "_private", "a-b", "1a", "a b", "a.b"):
+            with self.subTest(name=name):
+                self.rejected(schema_with(operation(name or "empty", [(name, "i64")])))
+
+    def test_documentation_that_would_close_a_comment_or_docstring(self):
+        for doc in ("ends */ early", 'has """ in it', "back\\slash", "two\nlines"):
+            with self.subTest(doc=doc):
+                self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
+
+    def test_duplicates(self):
+        self.rejected(schema_with(operation("add", [("a", "i64")])))
+        self.rejected(schema_with(operation("one", [("a", "i64")], op_id=7), operation("two", [("a", "i64")], op_id=7)))
+        self.rejected(schema_with(operation("dup", [("a", "i64"), ("a", "i64")])))
+
+
+if __name__ == "__main__":
+    unittest.main()
