@@ -117,6 +117,18 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
         self.rejected(schema_with(operation("dup", [("a", "i64"), ("a", "i64")])))
 
 
+class ErrorCodesAreIntegers(unittest.TestCase):
+    def test_a_code_that_is_not_an_integer_is_rejected(self):
+        for code in (4.5, True, -1, 2**31, "6", None):
+            with self.subTest(code=code):
+                schema = copy.deepcopy(BASE)
+                schema["errors"].append({"code": code, "name": "Other", "doc": "Another."})
+                with tempfile.TemporaryDirectory() as work:
+                    with self.assertRaises(SystemExit):
+                        generate.generate(schema, work)
+                    self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
+
+
 class FacadeNestingLimit(unittest.TestCase):
     """The facade refuses nesting at the depth the core does, counting the argument list as level 0, also for an `any` inside a typed list."""
 

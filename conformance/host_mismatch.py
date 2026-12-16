@@ -101,7 +101,21 @@ def native_call_forms(dist):
     print("host_mismatch: the raw native call carries the same bytes in all three forms")
 
 
+def web_facade_without_fetch(dist):
+    """The browser facade loads from bytes in a host with no fetch, Response or Request, which is what lets it run in any ES-module host that can supply the module's bytes."""
+    web = (Path(dist) / "web" / "oa").resolve()
+    probe = (
+        "delete globalThis.fetch; delete globalThis.Response; delete globalThis.Request;"
+        "const fs = await import('node:fs'); const oa = await import(process.argv[1]);"
+        "await oa.load(fs.readFileSync(process.argv[2]));"
+        "if (oa.add(2n, 3n) !== 5n || oa.concat(['a', 'b']) !== 'ab') throw new Error('the browser facade answered wrongly');"
+    )
+    subprocess.run(["node", "--input-type=module", "-e", probe, (web / "index.mjs").as_uri(), str(web / "oa.wasm")], check=True)
+    print("host_mismatch: the browser facade loads from bytes with no fetch, Response or Request")
+
+
 def main():
+    web_facade_without_fetch(sys.argv[1])
     no_third_party_dependency(sys.argv[1])
     native_call_forms(sys.argv[1])
     raw_call_arguments(sys.argv[1])

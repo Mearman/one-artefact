@@ -131,6 +131,10 @@ def validate(schema):
         if error["name"] in seen:
             problems.append("name %r is used twice" % error["name"])
         seen.add(error["name"])
+    for error in schema["errors"]:
+        # The code is a dictionary key in every facade and an integer on the wire, so a float or a boolean would silently become another class.
+        if not isinstance(error["code"], int) or isinstance(error["code"], bool) or not 0 <= error["code"] < 2**31:
+            problems.append("error %r has a code that is not an integer from 0 to 2^31 - 1" % error["name"])
     if len({e["code"] for e in schema["errors"]}) != len(schema["errors"]):
         problems.append("two errors share a code")
     if len({op["id"] for op in schema["operations"]}) != len(schema["operations"]):

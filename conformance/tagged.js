@@ -54,14 +54,18 @@
   // Runs every case against a facade, returning one line per failure.
   function run(oa, cases) {
     const failures = [];
+    // Every result is kept with its tagged form and tagged again once all cases have run, so a result that still points into a buffer a later call overwrote (the native module's shared response buffer) shows as a change.
+    const kept = [];
     for (const testCase of cases) {
       if (testCase.raw) {
         // A request sent as bytes: the error code in the response must be the code the schema gives the named error, which ties the core's codes to the schema.
         const head = (testCase.raw.hex.match(/../g) || []).map(function (pair) { return parseInt(pair, 16); });
         // A frame may end in a byte repeated `count` times, so a frame too large to write out stays small in the corpus.
-        const bytes = new Uint8Array(head.length + (testCase.raw.count || 0));
+        const fill = ((testCase.raw.fill || '').match(/../g) || []).map(function (pair) { return parseInt(pair, 16); });
+        const repeated = (testCase.raw.count || 0) * fill.length;
+        const bytes = new Uint8Array(head.length + repeated);
         bytes.set(head);
-        bytes.fill(testCase.raw.fill ? parseInt(testCase.raw.fill, 16) : 0, head.length);
+        for (let at = head.length; at < bytes.length; at += fill.length) bytes.set(fill, at);
         const reply = oa.rawCall(testCase.raw.op, bytes);
         if ('ok' in testCase.expect) {
           // A successful raw call is decoded with the facade's own decoder, which reaches wire forms no typed operation returns.
@@ -81,7 +85,9 @@
       }
       let actual;
       try {
-        actual = { ok: toTagged(oa[testCase.op].apply(null, testCase.args.map(toValue))) };
+        const value = oa[testCase.op].apply(null, testCase.args.map(toValue));
+        actual = { ok: toTagged(value) };
+        kept.push({ name: testCase.name, value: value, tagged: JSON.stringify(actual) });
       } catch (error) {
         // Only the two refusals a facade makes before the call count as a rejection; any other error is a defect and fails the run.
         if (error instanceof oa.OaError) actual = { error: error.name };
@@ -93,6 +99,9 @@
       if (JSON.stringify(expected) !== JSON.stringify(actual)) {
         failures.push('FAIL ' + testCase.name + ' expected ' + JSON.stringify(expected).slice(0, 120) + ' got ' + JSON.stringify(actual).slice(0, 120));
       }
+    }
+    for (const item of kept) {
+      if (JSON.stringify({ ok: toTagged(item.value) }) !== item.tagged) failures.push('FAIL ' + item.name + ': the result changed after a later call');
     }
     return failures;
   }
