@@ -46,7 +46,7 @@ OA_BACKEND=native node bench/bench.js dist/node/oa
 OA_BACKEND=wasm node bench/bench.js dist/node/oa
 ```
 
-The benchmarks print every cost as a ratio to a baseline measured in the same process, so they compare across machines.
+The benchmarks print every cost as a ratio to a baseline measured in the same process, which cancels the clock speed of the machine. Expect the orderings the decision records cite to hold on another machine, not the digits.
 
 ## Where to go next
 

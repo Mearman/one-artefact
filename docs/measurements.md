@@ -1,6 +1,6 @@
 # Measurements
 
-Every figure here is a ratio of two timings taken in one process on one machine, so the speed of the machine cancels. Each timing is the minimum of several repeats of a fixed number of calls. A figure is an observation from one run on one Linux x86_64 host, rounded to the precision that survives a rerun; reproduce it with the commands below and expect the order of magnitude and the ordering to hold, not the digits.
+Every figure here is a ratio of two timings taken in one process on one machine, so the speed of the clock cancels. It does not cancel the allocator, the operating system or the memory system, so a figure belongs to the host it was measured on and only the orderings the decision records cite are expected to carry over to another. Each timing is the minimum of several repeats of a fixed number of calls. A figure is an observation from one run on one Linux x86_64 host, rounded to the precision that survives a rerun; reproduce it with the commands below and expect the order of magnitude and the ordering to hold, not the digits.
 
 ```sh
 python3 scripts/build.py
@@ -33,22 +33,22 @@ An echo copies its payload several times (into the request, into the core, into 
 
 ## Node
 
-The baseline for a call is adding two `bigint` values in JavaScript. The baseline for a payload is copying the same bytes, and for a float list it is a plain loop over the same array. Each timing runs in its own copy of the timing loop, so the order of measurements does not affect a ratio.
+The baseline for a call is adding two `bigint` values in JavaScript, with operands read from arrays by a moving index so the engine cannot fold the addition away (with constant operands the baseline measured only the timing loop). The baseline addition costs about the same as an empty call with the same operand reads, so the call ratios below are multiples of a plain function call with its argument reads, and they are not comparable with the Python call ratios. The baseline for a payload is copying the same bytes, and for a float list it is a plain loop over the same array. Each timing runs in its own copy of the timing loop, so the order of measurements does not affect a ratio. Ratios of a call that moves almost no data vary by a factor of two between runs, so those rows are ranges.
 
 | Measurement | Native | Wasm |
 | --- | --- | --- |
-| raw call returning a new Buffer, request prebuilt | 730 | not applicable |
-| raw call into a caller-owned buffer, request prebuilt | 75 | not applicable |
-| generated facade, `add` | 77 to 88 | 160 to 170 |
-| echo 1 KiB | 5 to 11 | 5 to 10 |
-| echo 64 KiB | 5 | 23 to 26 |
-| echo 4 MiB | 10 | 25 to 41 |
-| sum 1,000 floats | 4.4 | 7.6 |
-| sum 100,000 floats | 3.0 | 6.0 |
+| raw call returning a new Buffer, request prebuilt | 250 to 440 | not applicable |
+| raw call into a caller-owned buffer, request prebuilt | 32 to 63 | not applicable |
+| generated facade, `add` | 36 to 63 | 60 to 135 |
+| echo 1 KiB | 9 to 14 | 7 to 9 |
+| echo 64 KiB | 5 to 6 | 27 to 33 |
+| echo 4 MiB | 7 to 8 | 30 to 35 |
+| sum 1,000 floats | 3.8 to 6.7 | 5 to 9 |
+| sum 100,000 floats | 2.7 to 2.9 | 6 to 8 |
 
-The two raw-call rows are the comparison behind [decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md). [Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: it costs no more than wasm in any row, within the spread for the 1 KiB echo.
+The two raw-call rows are the comparison behind [decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md). [Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: it costs less than wasm in every row except the 1 KiB echo, where wasm is as cheap or cheaper.
 
-A call that moves almost no data costs tens of times its baseline because the baseline is a few nanoseconds of in-engine arithmetic; a call across the boundary is a function call into native code with allocation and framing on both sides.
+A call that moves almost no data costs tens of times its baseline because a call across the boundary is a function call into native code with allocation and framing on both sides, against a function call that returns its argument.
 
 ## Process boundary
 
