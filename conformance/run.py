@@ -136,6 +136,19 @@ def main():
         print("FAIL a response with trailing bytes was accepted")
     except oa.OaError:
         pass
+    # R2 in work done: every typed call makes exactly one call into native code, on the specialised integer path and on the generic one, so the cost over a native call is the framing and nothing is crossed twice.
+    calls = []
+    real_call = oa._native_call
+    oa._native_call = lambda op, payload: (calls.append(op), real_call(op, payload))[1]
+    try:
+        for name, call in (("add", lambda: oa.add(2, 3)), ("echo", lambda: oa.echo(b"x")), ("sum_f64", lambda: oa.sum_f64([1.0, 2.0])), ("concat", lambda: oa.concat(["a", "b"]))):
+            calls.clear()
+            call()
+            if len(calls) != 1:
+                failures += 1
+                print("FAIL a facade call to %s made %d native calls, not one" % (name, len(calls)))
+    finally:
+        oa._native_call = real_call
     # A subclass of float (numpy's float64 is one) is accepted inside a list of floats as it is alone.
     class Subfloat(float):
         pass

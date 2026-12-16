@@ -200,7 +200,8 @@ class Reader {
     return n;
   }
   take(n) {
-    const slice = this.bytes.slice(this.pos, this.pos + n);
+    // A copy that is a plain Uint8Array: `slice` on a Node Buffer returns a view of the same memory, so decoding from a Buffer would hand back bytes that change when the Buffer does.
+    const slice = new Uint8Array(this.bytes.subarray(this.pos, this.pos + n));
     this.pos += n;
     return slice;
   }

@@ -66,8 +66,9 @@ def no_third_party_dependency(dist):
         "import oa; assert oa.add(2, 3) == 5;"
         # Paths are compared after resolving links and folding case, because the file system of a Windows host ignores case and its standard library path is spelled differently by sysconfig and by the import system.
         "norm = lambda p: os.path.normcase(os.path.realpath(p));"
-        "roots = [norm(sys.argv[1])] + [norm(sysconfig.get_path(k)) for k in ('stdlib', 'platstdlib')];"
-        "bad = [m.__file__ for m in list(sys.modules.values()) if getattr(m, '__file__', None) and not any(norm(m.__file__).startswith(r) for r in roots) and not m.__file__.endswith(('.so', '.pyd', '.dll', '.dylib'))];"
+        # The standard library's compiled modules live in lib-dynload under platstdlib on Unix and in the DLLs directory of the installation on Windows; a compiled extension anywhere else is not allowed.
+        "roots = [norm(sys.argv[1]), norm(os.path.join(sys.base_prefix, 'DLLs'))] + [norm(sysconfig.get_path(k)) for k in ('stdlib', 'platstdlib')];"
+        "bad = [m.__file__ for m in list(sys.modules.values()) if getattr(m, '__file__', None) and not any(norm(m.__file__).startswith(r) for r in roots)];"
         "assert not bad, bad"
     )
     subprocess.run([sys.executable, "-I", "-S", "-c", probe, python_dist], check=True)

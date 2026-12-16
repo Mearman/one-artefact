@@ -1343,6 +1343,28 @@
    "expect": {
     "error": "BadArguments"
    }
+  },
+  {
+   "name": "a map with a repeated key is Malformed",
+   "raw": {
+    "op": 4,
+    "hex": "0701000000080200000001000000610301000000000000000100000061030200000000000000"
+   },
+   "expect": {
+    "error": "Malformed"
+   }
+  },
+  {
+   "name": "a byte array echoes back through the facade decoder",
+   "raw": {
+    "op": 4,
+    "hex": "07010000000603000000010203"
+   },
+   "expect": {
+    "ok": {
+     "b": "010203"
+    }
+   }
   }
  ]
 }
