@@ -207,6 +207,30 @@ def main():
     if oa.echo(LyingDict({"a": 2})) != {"x": 1}:
         failures += 1
         print("FAIL a dict whose iteration disagrees with its contents was not encoded consistently")
+    # Only a one-dimensional view of bytes is a byte string, as only a Uint8Array is in the JavaScript facades.
+    from array import array as _array
+
+    for label, view in (
+        ("a view of floats", memoryview(_array("d", [1.0, 2.0]))),
+        ("a two-dimensional view", memoryview(b"abcd").cast("B", shape=[2, 2])),
+    ):
+        try:
+            oa.echo(view)
+            failures += 1
+            print("FAIL " + label + " was accepted as bytes")
+        except TypeError:
+            pass
+    released = memoryview(bytearray(b"ab"))
+    released.release()
+    try:
+        oa.echo(released)
+        failures += 1
+        print("FAIL a released view was accepted as bytes")
+    except TypeError:
+        pass
+    if oa.echo(memoryview(b"ab")) != b"ab" or oa.echo(memoryview(bytearray(b"ab"))) != b"ab":
+        failures += 1
+        print("FAIL a byte view was not accepted as bytes")
     # An object that sets __class__ passes isinstance but is not that type; it must be refused on every path, whatever its conversion methods answer.
     class FakeInt:
         __class__ = int

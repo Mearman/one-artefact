@@ -20,14 +20,15 @@ function wasmCaller(exports) {
   };
 }
 
-// Wraps wasmCaller so that a trap leaves a fresh instance behind. A trap aborts the call without unwinding, so whatever the core had allocated stays in that instance's linear memory, which never shrinks; `instantiate` returns the exports of a new instance, and the call that trapped still throws.
+// Wraps wasmCaller so that a trap, or an engine error from running out of stack or memory, leaves a fresh instance behind. A trap aborts the call without unwinding, so whatever the core had allocated stays in that instance's linear memory, which never shrinks; `instantiate` returns the exports of a new instance, and the call that trapped still throws.
 function recoveringCaller(instantiate) {
   let caller = wasmCaller(instantiate());
   return (op, payload) => {
     try {
       return caller(op, payload);
     } catch (error) {
-      if (error instanceof WebAssembly.RuntimeError) caller = wasmCaller(instantiate());
+      // A trap is a RuntimeError, but V8 reports running out of call stack inside wasm, and a failed allocation, as a RangeError; either leaves memory the aborted call held, so both replace the instance.
+      if (error instanceof WebAssembly.RuntimeError || error instanceof RangeError) caller = wasmCaller(instantiate());
       throw error;
     }
   };

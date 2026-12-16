@@ -115,6 +115,14 @@
     if (JSON.stringify(toTagged(oa.echo(disagrees))) !== JSON.stringify(toTagged([1n, 2n]))) {
       failures.push('FAIL an array whose iteration disagrees with its length was not encoded consistently');
     }
+    // An array whose iterator was removed has no items to read, as it has none for any other list.
+    const noIterator = [1.5, 2.5];
+    noIterator[Symbol.iterator] = undefined;
+    for (const [label, call] of [['sum_f64', () => oa.sum_f64(noIterator)], ['echo', () => oa.echo(noIterator)]]) {
+      let refused = false;
+      try { call(); } catch (error) { refused = error instanceof TypeError; }
+      if (!refused) failures.push('FAIL ' + label + ' accepted an array with no iterator');
+    }
     // A Map is read through its iteration and counted from the items written, as an array is.
     class LyingMap extends Map {
       [Symbol.iterator]() { return [['x', 1n]][Symbol.iterator](); }

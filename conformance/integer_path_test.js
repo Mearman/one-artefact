@@ -4,40 +4,20 @@
 // The real core always answers an integer operation with exactly ten bytes, so the check loads the generated facade with a stand-in native module that answers with chosen bytes. The facade must refuse a truncated response, a response with trailing bytes and a response of another type as Malformed, as the Python facade does, and never read bytes left in its shared buffer by an earlier call.
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
+const { loadWithStub } = require('./stub_native.js');
 
-const dist = path.resolve(process.argv[2]);
-const source = fs.readFileSync(path.join(dist, 'index.js'), 'utf8');
+const dist = process.argv[2];
 
 function load(answer) {
-  const stand_in = {
-    call(op, payload, out) {
-      const response = answer();
-      out.set(response);
-      return response.length;
-    },
-  };
-  const module = { exports: {} };
-  const localRequire = (name) => (name === './_oa_native.node' ? stand_in : require(name));
-  const run = vm.runInThisContext('(function (exports, require, module, __dirname) {' + source + '\n})', { filename: path.join(dist, 'index.js') });
-  const previous = process.env.OA_BACKEND;
-  process.env.OA_BACKEND = 'native';
-  try {
-    run(module.exports, localRequire, module, dist);
-  } finally {
-    if (previous === undefined) delete process.env.OA_BACKEND;
-    else process.env.OA_BACKEND = previous;
-  }
-  return module.exports;
+  return loadWithStub(dist, () => answer());
 }
 
 function ok(value) {
   const response = Buffer.alloc(10);
   response[0] = 0;
   response[1] = 3;
-  response.writeBigInt64LE(value, 2);
+  // A DataView and not Buffer.writeBigInt64LE, which Node 10.4 lacks.
+  new DataView(response.buffer, response.byteOffset, response.byteLength).setBigInt64(2, value, true);
   return response;
 }
 

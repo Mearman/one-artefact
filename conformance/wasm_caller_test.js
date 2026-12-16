@@ -55,3 +55,22 @@ assert.strictEqual(instances, 2);
 recovering(0, new Uint8Array(1));
 assert.strictEqual(instances, 2);
 console.log('wasm adapter replaces its instance after a trap');
+
+// Running out of call stack inside wasm, and a failed allocation, reach JavaScript as a RangeError and leave memory held in the instance, so they replace it as a trap does.
+let generations = 0;
+const stackBound = recoveringCaller(() => {
+  const generation = ++generations;
+  return {
+    memory: { buffer: new ArrayBuffer(64) },
+    oa_alloc: () => 0,
+    oa_call: () => {
+      if (generation === 1) throw new RangeError('Maximum call stack size exceeded');
+      return 8;
+    },
+    oa_result_len: () => 0,
+    oa_free: () => {},
+  };
+});
+assert.throws(() => stackBound(0, new Uint8Array(1)), RangeError);
+assert.strictEqual(generations, 2);
+console.log('wasm adapter replaces its instance after running out of stack');

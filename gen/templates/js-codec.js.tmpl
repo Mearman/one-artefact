@@ -27,6 +27,7 @@ const ERROR_NAMES = {@@NAME_TABLE@@};
 const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
 const typedArrayLength = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'length').get;
 const typedArrayTag = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag).get;
+const typedArraySubarray = typedArrayPrototype.subarray;
 const mapSize = Object.getOwnPropertyDescriptor(Map.prototype, 'size').get;
 
 // True for a Uint8Array or a Buffer of any realm and for a subclass of either, and false for a proxy of one: the tag getter answers from the internal slot and is undefined for anything else.
@@ -95,10 +96,10 @@ class Writer {
     }
     this.length += 8;
   }
-  bytes(source) {
-    const n = typedArrayLength.call(source);
+  // Copies the first `n` bytes of `source`, where `n` is a length the caller read once: a view over memory that another thread can grow or shrink would otherwise be read at a different length each time.
+  bytes(source, n) {
     this.reserve(n);
-    this.buffer.set(source, this.length);
+    this.buffer.set(typedArraySubarray.call(source, 0, n), this.length);
     this.length += n;
   }
   result() {
@@ -136,21 +137,23 @@ function writeString(w, value) {
   const raw = encoder.encode(value);
   w.byte(5);
   w.u32(raw.length);
-  w.bytes(raw);
+  w.bytes(raw, raw.length);
 }
 
 function writeBytes(w, value) {
   if (!isUint8Array(value)) throw new TypeError('expected Uint8Array');
+  const n = typedArrayLength.call(value);
   w.byte(6);
-  w.u32(typedArrayLength.call(value));
-  w.bytes(value);
+  w.u32(n);
+  w.bytes(value, n);
 }
 
 // A list of floats travels packed, so a numeric array is written as one block instead of one tagged value per element.
 function writeFloats(w, value) {
   if (!Array.isArray(value)) throw new TypeError('expected array');
   // Read once by iteration, as every other list is, so an array whose indices disagree with its iterator is checked and written as the same items.
-  const items = Array.from(value);
+  const items = [];
+  for (const x of value) items.push(x);
   const floats = new Float64Array(items.length);
   for (let i = 0; i < items.length; i++) {
     const x = items[i];
@@ -160,7 +163,7 @@ function writeFloats(w, value) {
   w.byte(9);
   w.u32(floats.length);
   if (LITTLE_ENDIAN) {
-    w.bytes(new Uint8Array(floats.buffer));
+    w.bytes(new Uint8Array(floats.buffer), floats.length * 8);
   } else {
     for (let i = 0; i < floats.length; i++) {
       w.reserve(8);
@@ -231,7 +234,7 @@ function writeAny(w, value, depth = 1) {
       if (LONE_SURROGATE.test(key)) throw new TypeError('string is not valid Unicode');
       const raw = encoder.encode(key);
       w.u32(raw.length);
-      w.bytes(raw);
+      w.bytes(raw, raw.length);
       writeAny(w, item, depth + 1);
     }
     w.patchU32(at, count);
