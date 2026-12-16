@@ -104,6 +104,12 @@ def native_call_forms(dist):
 def web_facade_without_fetch(dist):
     """The browser facade loads from bytes in a host with no fetch, Response or Request, which is what lets it run in any ES-module host that can supply the module's bytes."""
     web = (Path(dist) / "web" / "oa").resolve()
+    # The probe is an ES module with top-level await, which Node supports from 14.8; the browser facade is for browsers, so the Node version floor does not apply to it. The gate jobs run a current Node and run this check; the older Node versions in the compatibility matrix say that they skip it.
+    version = subprocess.run(["node", "-p", "process.versions.node"], check=True, capture_output=True, text=True).stdout.strip()
+    major, minor = (int(part) for part in version.split(".")[:2])
+    if (major, minor) < (14, 8):
+        print("host_mismatch: skipped the browser facade check on Node %s, which has no top-level await in modules; the gate jobs run it" % version)
+        return
     probe = (
         "delete globalThis.fetch; delete globalThis.Response; delete globalThis.Request;"
         "const fs = await import('node:fs'); const oa = await import(process.argv[1]);"
