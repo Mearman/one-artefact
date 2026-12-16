@@ -1,15 +1,65 @@
 # one-artefact
 
-An architecture, a reference implementation and an evaluation for shipping one core to many language ecosystems (Python, Node, browsers and others) from one source and one schema, without a per-ecosystem rewrite and without loader code in the consumer.
+One Rust core and one schema, shipped to Python and Node from a single compiled file, with a wasm build of the same core and typed facades generated for each language. The repository holds the architecture, a working reference implementation and the measurements that justify each design decision.
 
-The design is derived from requirements, not from any existing tool. Existing tools are prior art, and each is listed with the reason it was kept or rejected.
+The aim is that a library author writes the core once, in one language, and every ecosystem imports it with that ecosystem's own import statement: no loader code in the consumer, no third-party runtime dependency in the consumer, no hand-written binding per language.
 
-## Layout
+## Who it is for
 
-- `docs/requirements.md`: what the architecture must achieve and how each requirement is evaluated.
-- `docs/decisions/`: one record per architectural decision, each citing a measurement run in this repository or a primary source, and listing the alternatives rejected.
-- `scripts/gate.sh`: the single command that decides whether the repository is in a releasable state.
+Library authors who ship a native-speed core to more than one language ecosystem and want to see what that costs, what it needs and where it stops working. It is a reference and an evaluation, not a published package.
 
-## Status
+## Prerequisites
 
-The repository is built and evaluated in the open. A decision record is the source of truth for any claim made here, and a measurement is reported as a ratio to a same-machine baseline, never as wall-clock time.
+- Rust (stable) with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
+- Python 3.8 or later, and Node 10 or later, to run the built packages
+- [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
+- A POSIX shell for `scripts/gate.sh` (Git Bash on Windows)
+
+## Build and use
+
+```sh
+python3 scripts/build.py
+```
+
+This writes two packages under `dist/`: `dist/python/oa` and `dist/node/oa`. Use them straight from there.
+
+```sh
+PYTHONPATH=dist/python python3 -c "import oa; print(oa.add(2, 3))"
+node -e "const oa = require('./dist/node/oa'); console.log(oa.add(2n, 3n), oa.backend)"
+```
+
+Both print `5`; Node also prints which backend answered (`native`, or `wasm` when the native file cannot be loaded or `OA_BACKEND=wasm` is set). Integers are Python `int` and Node `bigint`, so every 64-bit value survives the boundary exactly.
+
+The operations come from `schema/api.json`. Add an entry there, implement it in `crates/core/src/ops.rs`, rebuild, and both facades gain a typed function for it.
+
+## Check it
+
+```sh
+sh scripts/gate.sh
+```
+
+The gate checks the documents, formats and lints the Rust, runs its unit tests, builds everything and runs one conformance suite against every backend. CI runs the same script on Linux, macOS and Windows, then runs the conformance suite on a matrix of older and newer Python and Node releases.
+
+```sh
+python3 bench/bench.py dist/python
+OA_BACKEND=native node bench/bench.js dist/node/oa
+OA_BACKEND=wasm node bench/bench.js dist/node/oa
+```
+
+The benchmarks print every cost as a ratio to a baseline measured in the same process, so they compare across machines.
+
+## Where to go next
+
+- [docs/requirements.md](docs/requirements.md): what the architecture must achieve, and how each requirement is evaluated
+- [docs/architecture.md](docs/architecture.md): how the pieces fit, and what is not evaluated
+- [docs/decisions](docs/decisions): each decision with its evidence and the alternatives rejected
+- [docs/measurements.md](docs/measurements.md): the benchmark results and how to reproduce them
+- [docs/wire-format.md](docs/wire-format.md): the byte format every backend speaks
+
+## Getting help
+
+Open an issue on the repository.
+
+## Licence
+
+No licence has been chosen yet, so all rights are reserved until one is added.
