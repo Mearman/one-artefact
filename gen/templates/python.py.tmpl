@@ -25,6 +25,16 @@ def _check_schema() -> None:
 _check_schema()
 
 
+def _refuse_arguments(*values: Any) -> NoReturn:
+    """Refuses the first argument that is not a 64-bit integer, with the error the generic path gives for it, so the specialised path and the generic one disagree on no call."""
+    for value in values:
+        if not _is_int(value):
+            raise TypeError("expected int")
+        if not -(1 << 63) <= int.__index__(value) < (1 << 63):
+            raise OverflowError("integer out of 64-bit range")
+    raise TypeError("expected int")
+
+
 def _is_int(value: Any) -> bool:
     kind = type(value)
     return issubclass(kind, int) and kind is not bool

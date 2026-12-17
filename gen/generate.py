@@ -188,14 +188,14 @@ def python_integer_function(op, params, signature, result):
     return (
         "_frame_%(name)s = struct.Struct(%(fmt)r).pack\n\n\n"
         'def %(name)s(%(signature)s) -> int:\n    """%(doc)s"""\n'
-        '    if %(checks)s:\n        raise TypeError("expected int")\n'
+        '    if %(checks)s:\n        _refuse_arguments(%(names)s)\n'
         "    try:\n        frame = _frame_%(name)s(%(frame)s)\n"
         '    except struct.error:\n        raise OverflowError("integer out of 64-bit range") from None\n'
         "    _response = _native_call(%(id)d, frame)\n"
         "    if not _response:\n        raise _refuse(1, \"empty response\")\n"
         "    if _response[0] == 0:\n        if len(_response) != 10 or _response[1] != 3:\n            _bad_result()\n        _value: int = _unpack_i64(_response, 2)[0]\n        return _value\n"
         "    return _fail(_response)\n"
-    ) % {"name": op["name"], "fmt": fmt, "signature": signature, "doc": op["doc"], "checks": checks, "id": op["id"], "frame": frame_values}
+    ) % {"name": op["name"], "fmt": fmt, "signature": signature, "doc": op["doc"], "checks": checks, "names": ", ".join(name for name, _ in params), "id": op["id"], "frame": frame_values}
 
 
 def js_integer_function(op, params, names):

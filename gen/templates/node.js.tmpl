@@ -9,18 +9,22 @@ const { TextEncoder, TextDecoder } = require('util');
 
 // The native module is the file the runtime's own `require` loads. The wasm module is used only when that file cannot be loaded, or when OA_BACKEND=wasm asks for it.
 function loadNative() {
-  if (process.env.OA_BACKEND === 'wasm') return undefined;
+  const requested = process.env.OA_BACKEND;
+  if (requested !== undefined && requested !== 'native' && requested !== 'wasm') throw new Error("oa: OA_BACKEND must be 'native' or 'wasm' when set, not '" + requested + "'");
+  if (requested === 'wasm') return undefined;
+  let loaded;
   try {
-    const loaded = require('./_oa_native.node');
+    loaded = require('./_oa_native.node');
     if (typeof loaded.call !== 'function') throw new Error('oa: the native module registered no call function');
-    const scratch = new Uint8Array(16);
-    const length = loaded.call(SCHEMA_DIGEST_OP, SCHEMA_DIGEST_REQUEST, scratch);
-    if (typeof length !== 'number' || !schemaMatches(scratch.subarray(0, length))) throw new Error('oa: the native module was built from a different schema than this package was generated from');
-    return loaded;
   } catch (error) {
-    if (process.env.OA_BACKEND === 'native') throw error;
+    // A native file that cannot be loaded at all is the case the wasm module is for; a native file that loads but belongs to another build is a packaging error and is never papered over.
+    if (requested === 'native') throw error;
     return undefined;
   }
+  const scratch = new Uint8Array(16);
+  const length = loaded.call(SCHEMA_DIGEST_OP, SCHEMA_DIGEST_REQUEST, scratch);
+  if (typeof length !== 'number' || !schemaMatches(scratch.subarray(0, length))) throw new Error('oa: the native module was built from a different schema than this package was generated from');
+  return loaded;
 }
 
 let backend;

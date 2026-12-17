@@ -234,6 +234,26 @@ def schema_mismatch(dist):
     print("host_mismatch: a backend built from another schema is refused when it is loaded, in Python, in Node on both backends and in the browser facade")
 
 
+def stale_native_and_unknown_backend(dist):
+    """A native file that loads but answers another schema fingerprint is an error even with a current wasm module beside it, and an unknown OA_BACKEND is refused instead of ignored."""
+    package = str((Path(dist) / "node" / "oa").resolve())
+    stub = (
+        "const fs = require('fs'); const path = require('path');"
+        "const source = fs.readFileSync(path.join(process.argv[1], 'index.js'), 'utf8');"
+        "const digest = BigInt(/SCHEMA_DIGEST = (-?\\d+)n/.exec(source)[1]) + BigInt(process.argv[2]);"
+        "const answer = Buffer.alloc(10); answer[1] = 3; answer.writeBigInt64LE(digest, 2);"
+        "require.extensions['.node'] = (module) => { module.exports = { call(op, payload, out) { out.set(answer); return answer.length; } }; };"
+    )
+    stale = subprocess.run(["node", "-e", stub + "require(process.argv[1]);", package, "1"], capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "OA_BACKEND"})
+    assert stale.returncode != 0 and "different schema" in stale.stderr, "a stale native file was replaced by wasm or accepted: " + stale.stderr[-300:]
+    current = subprocess.run(["node", "-e", stub + "if (require(process.argv[1]).backend !== 'native') throw new Error('a current native file was not used');", package, "0"], capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "OA_BACKEND"})
+    assert current.returncode == 0, "a native file with the right fingerprint was refused: " + current.stderr[-300:]
+    for value in ("WASM", "wams", "", "node"):
+        refused = subprocess.run(["node", "-e", "require(process.argv[1])", package], capture_output=True, text=True, env={**os.environ, "OA_BACKEND": value})
+        assert refused.returncode != 0 and "OA_BACKEND" in refused.stderr, "OA_BACKEND=%r was accepted: %s" % (value, refused.stderr[-200:])
+    print("host_mismatch: a stale native file is an error and an unknown OA_BACKEND is refused")
+
+
 def wasm_memory_is_returned(dist):
     """Every call frees what it allocated: with a free that does nothing, a few hundred large calls exhaust the wasm memory and the call that hits it traps."""
     probe = (
@@ -270,6 +290,7 @@ def main():
     wrong_host(sys.argv[1])
     unusable_native_file(sys.argv[1])
     schema_mismatch(sys.argv[1])
+    stale_native_and_unknown_backend(sys.argv[1])
     wasm_memory_is_returned(sys.argv[1])
     resizable_view(sys.argv[1])
     return 0
