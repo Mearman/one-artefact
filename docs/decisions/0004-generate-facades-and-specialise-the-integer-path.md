@@ -8,7 +8,7 @@ Requirements served: R2 (native speed), R4 (no hand-written per-API glue), R10 (
 
 ## Evidence
 
-`bench/bench.py` prints the facade `add` and the same operation through the generic codec as ratios to an empty Python call, and the raw native call with a prebuilt request ([measurements](../measurements.md)). The generic path costs a multiple of the specialised one, and most of the generic call is outside the native call, so the codec and not the boundary was the cost. The Python conformance run compares the specialised `add` with the same operation through the generic codec on boundary values and requires equal results, and every conformance case passes on every backend.
+`bench/bench.py` prints the facade `add` and the same operation through the generic codec as ratios to an empty Python call, and the raw native call with a prebuilt request. `bench/bench.js` does the same in Node on both backends: it runs the generator with the specialisation switched off, places the result beside the same native and wasm files, and prints the generic `add` next to the specialised one as ratios to adding two bigints in JavaScript ([measurements](../measurements.md)). In both hosts the generic path costs a multiple of the specialised one, and most of the generic call is outside the native call, so the codec and not the boundary was the cost. The Python conformance run compares the specialised `add` with the same operation through the generic codec on boundary values and requires equal results, and every conformance case passes on every backend.
 
 ## Rejected alternatives
 

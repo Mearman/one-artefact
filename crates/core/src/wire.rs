@@ -17,7 +17,7 @@ const FLOATS: u8 = 9;
 /// The deepest nesting the decoder accepts, so that a hostile input cannot exhaust the stack.
 pub const MAX_DEPTH: usize = 64;
 
-/// The most values one request may decode into. A one-byte element decodes into a whole `Value` several times its size, so without a bound the memory a request needs grows with its length many times over and could exhaust a 32-bit wasm memory or abort a native process. With it the number of decoded values is fixed whatever the input length; the memory is that count times the size of the largest value (a map entry is larger than a plain value) plus the bytes of strings and byte arrays, which the input length bounds, and a vector may hold up to twice what it needs while it grows.
+/// The most values one request may decode into. A one-byte element decodes into a whole `Value` several times its size, so without a bound the memory a request needs grows with its length many times over and could exhaust a 32-bit wasm memory or abort a native process. With it the number of decoded values is fixed whatever the input length; the memory is that count times the size of the largest value (a map entry is larger than a plain value) plus the bytes of strings and byte arrays, which the input length bounds (a map key is held twice while its uniqueness is checked, once in the value and once in the set of keys seen), and a vector may hold up to twice what it needs while it grows.
 pub const MAX_VALUES: usize = 1 << 22;
 
 /// Appends the encoding of `value`.

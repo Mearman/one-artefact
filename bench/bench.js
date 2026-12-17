@@ -5,6 +5,9 @@
 // Every figure is a ratio of two timings taken in one process on one machine, so the absolute speed of the machine cancels. Each timing is the minimum of several repeats of a fixed number of calls. Run it once per backend: OA_BACKEND=native and OA_BACKEND=wasm.
 'use strict';
 
+const childProcess = require('child_process');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const REPEATS = 7;
@@ -65,6 +68,32 @@ if (backend === 'native') {
   report('raw native call into a caller-owned buffer, frame prebuilt', perCall(() => native.call(0, frame, out), 200000) / base, 'adding two bigints in JavaScript');
 }
 report(`generated facade add (${backend})`, perCall(() => oa.add(xs[k & 1023], ys[k++ & 1023]), 200000) / base, 'adding two bigints in JavaScript');
+
+// The design before the integer path was specialised: the same operation through the generic codec. The generator is run with the specialisation switched off, and the result is placed beside the same native and wasm files, so only the facade differs.
+{
+  const root = path.resolve(__dirname, '..');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-generic-'));
+  try {
+    const schemaPath = path.join(root, 'schema', 'api.json');
+    childProcess.execFileSync(process.env.PYTHON || 'python3', [
+      '-c',
+      'import json, sys; sys.path.insert(0, sys.argv[1]); import generate; generate.is_integer_call = lambda params, result: False; text = open(sys.argv[2], "rb").read(); generate.generate(json.loads(text.decode("utf-8")), sys.argv[3], generate.schema_digest(text))',
+      path.join(root, 'gen'),
+      schemaPath,
+      path.join(work, 'generated'),
+    ], { stdio: ['ignore', 'ignore', 'inherit'] });
+    const genericDir = path.join(work, 'oa');
+    fs.mkdirSync(genericDir);
+    const built = path.resolve(process.argv[2]);
+    for (const name of fs.readdirSync(built)) fs.copyFileSync(path.join(built, name), path.join(genericDir, name));
+    fs.copyFileSync(path.join(work, 'generated', 'node', 'oa', 'index.js'), path.join(genericDir, 'index.js'));
+    const generic = require(genericDir);
+    if (generic.add(2n, 3n) !== 5n) throw new Error('the generic-codec facade did not add');
+    report(`add through the generic codec (${backend})`, perCall(() => generic.add(xs[k & 1023], ys[k++ & 1023]), 200000) / base, 'adding two bigints in JavaScript');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
 
 for (const size of [1 << 10, 1 << 16, 1 << 22]) {
   const data = new Uint8Array(size).map((_, i) => i & 255);

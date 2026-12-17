@@ -22,6 +22,9 @@ HERE = Path(__file__).resolve().parent
 
 # The deepest list nesting a schema type may have. The decoders refuse a value nested more than 64 levels (`MAX_DEPTH` in crates/core/src/wire.rs), and a request is itself a list around its arguments with a scalar at the bottom of a type, so a type nested more than about 63 deep could never be sent. The limit is a chosen margin below that, and a deeper type would also make the generated Python literal too deeply parenthesised to parse. A test ties this to the core's constant.
 MAX_TYPE_DEPTH = 60
+
+# The largest schema file read. A schema is a few kilobytes, so the limit only keeps a device or an endless file from being read into memory.
+MAX_SCHEMA_BYTES = 1 << 24
 SCALAR_TYPES = ("i64", "f64", "string", "bytes", "any")
 
 
@@ -402,6 +405,9 @@ def generate(schema, out_dir, digest):
 def write_files(files):
     """Writes every generated file, or none of them when a destination is unusable. `files` maps each path to its text. A path that cannot be written (an ancestor that is a file, a target that is a directory, a directory that is not writable) is refused before anything is written, and a write that still fails afterwards removes the files and directories this call created. A file that already existed is overwritten in place and not restored."""
     for path in files:
+        # A link is refused whatever it points at, so the generator never writes outside the directory it was given and never removes a link it did not create.
+        if path.is_symlink():
+            raise OSError(errno.ELOOP, "a symbolic link stands where a generated file goes", str(path))
         if path.is_dir():
             raise IsADirectoryError(errno.EISDIR, "a directory stands where a generated file goes", str(path))
         if path.exists() and not os.access(path, os.W_OK):
@@ -420,7 +426,7 @@ def write_files(files):
             for parent in missing:
                 parent.mkdir()
                 created.append(parent)
-            if not path.exists():
+            if not os.path.lexists(path):
                 created.append(path)
             path.write_text(files[path], encoding="utf-8")
     except OSError:
@@ -445,10 +451,16 @@ def package_files(directory, entry, source, declarations, declarations_name, mod
 def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
+    for argument, meaning in zip(sys.argv[1:], ("schema file", "output directory")):
+        if not argument:
+            raise SystemExit("the path of the %s is empty" % meaning)
     try:
-        text = Path(sys.argv[1]).read_bytes()
+        with open(sys.argv[1], "rb") as handle:
+            text = handle.read(MAX_SCHEMA_BYTES + 1)
     except OSError as error:
         raise SystemExit("cannot read the schema file: %s" % error)
+    if len(text) > MAX_SCHEMA_BYTES:
+        raise SystemExit("schema rejected: the file is larger than %d bytes" % MAX_SCHEMA_BYTES)
     try:
         schema = json.loads(text.decode("utf-8"))
     except ValueError as error:
