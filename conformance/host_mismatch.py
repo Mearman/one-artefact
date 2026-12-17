@@ -216,8 +216,8 @@ def web_facade_without_fetch(dist):
         # The raw call range-checks the identifier as the Node facade does, so the two refuse the same inputs.
         "let ranged = false; try { oa.rawCall(2 ** 31, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; }"
         "if (!ranged) throw new Error('the browser rawCall accepted an identifier out of range');"
-        "let atLimit = false; try { oa.rawCall(2 ** 31, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { atLimit = e instanceof RangeError; }"
-        "if (!atLimit) throw new Error('the browser rawCall accepted 2 ** 31');"
+        "for (const bad of [2 ** 31, 2 ** 32, -1, 1.5, NaN]) { let refused = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { refused = e instanceof RangeError; } if (!refused) throw new Error('the browser rawCall accepted the identifier ' + bad); }"
+        "if (oa.rawCall(0x7fffffff, new Uint8Array([7, 0, 0, 0, 0])).length === 0) throw new Error('the browser rawCall refused the largest identifier');"
         # The module's bytes as an ArrayBuffer from another realm, which `instanceof ArrayBuffer` refuses and `fetch` would read as a string.
         "const vm = await import('node:vm'); const foreign = vm.runInNewContext('new Uint8Array(bytes).buffer', { bytes: fs.readFileSync(process.argv[2]) });"
         "await oa.load(foreign);"
@@ -241,12 +241,13 @@ def web_facade_response_subclass(dist):
         "let message = '';"
         "try { await oa.load(new Liar('not wasm', { status: 404 })); } catch (e) { message = String(e.message); }"
         "if (!message.includes('404')) throw new Error('load did not report the real status of a Response subclass: ' + message);"
-        # A subclass whose `then` would hand compileStreaming another module: the supplied body is what is compiled, so a body that is not wasm fails to compile and a hanging `then` is never called.
-        "class Thenable extends Response { then(resolve) { resolve(new Response(new Uint8Array(0), { headers: { 'content-type': 'application/wasm' } })); } }"
+        # A subclass whose `then` would hand compileStreaming a valid module in place of its own body, which is not wasm: the supplied body is what is compiled, so the load fails, and a load that succeeds followed the substitution.
+        "const fsModule = await import('node:fs');"
+        "class Thenable extends Response { then(resolve) { resolve(new Response(fsModule.readFileSync(process.argv[2]), { headers: { 'content-type': 'application/wasm' } })); } }"
         "let compiledSomething = false; try { await Promise.race([oa.load(new Thenable('not wasm', { headers: { 'content-type': 'application/wasm' } })).then(() => { compiledSomething = true; }), new Promise((_, reject) => setTimeout(() => reject(new Error('load hung on a Response subclass with then')), 5000))]); } catch (e) { if (String(e.message).includes('hung')) throw e; }"
         "if (compiledSomething) throw new Error('load compiled a module substituted by a Response subclass');"
     )
-    subprocess.run(["node", "--input-type=module", "-e", probe, (web / "index.mjs").as_uri()], check=True)
+    subprocess.run(["node", "--input-type=module", "-e", probe, (web / "index.mjs").as_uri(), str(web / "oa.wasm")], check=True)
     print("host_mismatch: the browser facade reports the real status of a Response subclass")
 
 

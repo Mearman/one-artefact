@@ -8,7 +8,7 @@ const sum: bigint = node.add(2n, 3n);
 const joined: string = node.concat(['a', 'b']);
 const total: number = node.sum_f64([1, 2]);
 const hash: bigint = node.checksum(bytes);
-const echoed: unknown = node.echo({ any: 'thing' });
+const echoed: node.Value = node.echo(new Map([['any', 'thing']]));
 const quotient: bigint = node.divide(7n, 2n);
 const failure: Error = new node.OaError(1, 'x');
 const code: number = failure instanceof node.OaError ? failure.code : 0;
@@ -22,6 +22,8 @@ node.concat('ab');
 node.sum_f64([1n]);
 // @ts-expect-error an ArrayBuffer is not a Uint8Array
 node.checksum(new ArrayBuffer(1));
+// @ts-expect-error a plain object is not a wire value
+node.echo({ any: 'thing' });
 // @ts-expect-error a bigint is not a string
 const notAString: string = node.add(1n, 2n);
 // @ts-expect-error a string is not a bigint

@@ -1,6 +1,8 @@
 // Prints one line per frame of a corpus: `o <digest>` when the Node facade's response decoder accepts the frame, where the digest is of the canonical form of the value it decoded, otherwise the code of the error it raises.
 //
-// Usage: node decoder_verdicts.js <package dir> <corpus file> The frames are those of conformance/frames.py, each given to the decoder after a success status byte, which is how the facade reads a successful response. conformance/decoder_parity.py computes the same lines for the Python facade; the canonical form is defined there.
+// Usage: node decoder_verdicts.js <package dir> <corpus file>
+//
+// The frames are those of conformance/frames.py, each given to the decoder after a success status byte, which is how the facade reads a successful response. conformance/decoder_parity.py computes the same lines for the Python facade; the canonical form is defined there.
 'use strict';
 
 const crypto = require('crypto');

@@ -25,9 +25,11 @@ A map keeps its entries in insertion order, which keeps encoding deterministic.
 
 The JavaScript facades write `undefined`, and a hole in an array, as null, since JavaScript has both and the wire format has one absent value; the Python facade has no such value.
 
+An integer and a float are different values on the wire, so a facade writes an integer where the schema says `i64` and a float where it says `f64`, and refuses the other kind. Python's own type checkers treat an `int` as acceptable where `float` is declared, so the generated annotation of an `f64` parameter does not catch an `int`; the facade refuses it when it is called.
+
 ## Requests and responses
 
-A request is an encoded list of arguments, sent with an operation identifier from `schema/api.json`. A response is one status byte followed by an encoded value. Status `0` carries the result. One operation identifier is reserved for the build itself and belongs to no schema operation: it takes no arguments and answers with a fingerprint of the bytes of the schema file the core was built from, as an integer, which each generated facade compares with the fingerprint of the schema it was generated from when it loads a backend. Status `1` carries a two-element list of an error code and a message; the codes are the `errors` table in the schema.
+A request is an encoded list of arguments, sent with an operation identifier from `schema/api.json`. A response is one status byte followed by an encoded value. Status `0` carries the result. An operation identifier is an integer from 0 to 2147483647 (`0x7fffffff`), and a native or raw call refuses any other value, never reading it modulo a smaller range. The largest, `0x7fffffff`, is reserved for the build itself and belongs to no schema operation: it takes no arguments and answers with an integer fingerprint of the schema file the core was built from, the 64-bit FNV-1a hash (offset basis `0xcbf29ce484222325`, prime `0x100000001b3`) of the file's bytes, read as a signed integer. Each generated facade compares it with the fingerprint of the schema it was generated from when it loads a backend. Status `1` carries a two-element list of an error code and a message; the codes are the `errors` table in the schema.
 
 ## Rules a decoder enforces
 

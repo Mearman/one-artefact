@@ -1,6 +1,8 @@
 // Prints, for each typed call of conformance/cases.json, the bytes the Node facade sends to the backend, or `none` when it refuses the call before sending.
 //
-// Usage: node encoder_bytes.js <package dir> [cases file] One line per case, in the order of the file. conformance/encoder_bytes.py prints the same lines for the Python facade, and encoder_parity.py compares them.
+// Usage: node encoder_bytes.js <package dir> [cases file]
+//
+// One line per case, in the order of the file. conformance/encoder_bytes.py prints the same lines for the Python facade, and encoder_parity.py compares them.
 'use strict';
 
 const fs = require('fs');

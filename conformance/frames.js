@@ -1,6 +1,8 @@
 // Answers every frame of a corpus written by conformance/frames.py and prints a digest of the responses.
 //
-// Usage: node frames.js <package dir> <expected backend> <corpus file> The digest is computed exactly as frames.py computes it, so the digests of the Python native module, the Node native module and the wasm module must all be equal. A frame that makes a backend throw, or return a response that does not start with a status byte, fails the run.
+// Usage: node frames.js <package dir> <expected backend> <corpus file>
+//
+// The digest is computed exactly as frames.py computes it, so the digests of the Python native module, the Node native module and the wasm module must all be equal. A frame that makes a backend throw, or return a response that does not start with a status byte, fails the run.
 'use strict';
 
 const crypto = require('crypto');

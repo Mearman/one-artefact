@@ -1,6 +1,8 @@
 // Runs conformance/cases.json against the generated Node facade.
 //
-// Usage: node run.js <directory containing the oa package> [expected backend] Exits 0 only when every case produced exactly the expected result and the backend is the one expected. The tagged value format is described in run.py.
+// Usage: node run.js <directory containing the oa package> [expected backend]
+//
+// Exits 0 only when every case produced exactly the expected result and the backend is the one expected. The tagged value format is described in run.py.
 'use strict';
 
 const fs = require('fs');

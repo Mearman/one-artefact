@@ -1,6 +1,8 @@
 """Prints, for each typed call of conformance/cases.json, the bytes the Python facade sends to the backend, or `none` when it refuses the call before sending.
 
-Usage: encoder_bytes.py <package dir> [cases file] The same lines as encoder_bytes.js prints for the Node facade; encoder_parity.py compares them.
+Usage: encoder_bytes.py <package dir> [cases file]
+
+The same lines as encoder_bytes.js prints for the Node facade; encoder_parity.py compares them.
 """
 import json
 import sys

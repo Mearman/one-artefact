@@ -1,6 +1,8 @@
 // Runs conformance/cases.json against the generated browser facade in real browser engines.
 //
-// Usage: node run_web.js <directory containing the web oa package> <engine>... An engine is chromium, firefox or webkit. Playwright must be resolvable from NODE_PATH, with the engines installed. Exits 0 only when every case passes in every engine named.
+// Usage: node run_web.js <directory containing the web oa package> <engine>...
+//
+// An engine is chromium, firefox or webkit. Playwright must be resolvable from NODE_PATH, with the engines installed. Exits 0 only when every case passes in every engine named.
 'use strict';
 
 const fs = require('fs');

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Checks requirement R4: adding an operation edits the core and the schema, and nothing else.
 
-Usage: check_add_operation.py Copies the working tree to a temporary directory, adds an operation there by editing only schema/api.json and crates/core/src/ops.rs, builds, and calls the new operation from the Python facade, from the Node facade on the native module and from the Node facade on the wasm module. The repository itself is never modified. Exits 0 only when all three calls return the expected result.
+Usage: check_add_operation.py
+
+Copies the working tree to a temporary directory, adds an operation there by editing only schema/api.json and crates/core/src/ops.rs, builds, and calls the new operation from the Python facade, from the Node facade on the native module and from the Node facade on the wasm module. The repository itself is never modified. Exits 0 only when all three calls return the expected result.
 """
 import json
 import os

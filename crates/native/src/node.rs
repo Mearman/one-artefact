@@ -85,7 +85,7 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
         (api.throw_type_error)(
             env,
             null_mut::<c_char>() as *const c_char,
-            c"call(op: number, payload: Buffer, out?: Buffer)".as_ptr(),
+            c"call(op: number, payload: ArrayBufferView, out?: ArrayBufferView)".as_ptr(),
         );
         null_mut()
     };
