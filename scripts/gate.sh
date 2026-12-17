@@ -35,7 +35,7 @@ for record in docs/decisions/*.md; do
 done
 
 # The workflow is where R5 and R6 are enforced, so the gate checks that it still names every engine and the oldest version pair.
-for needle in 'OA_BROWSERS=chromium firefox webkit' 'windows-latest' 'macos-latest' "node: '10.4.0'" '--expect-refusal'; do
+for needle in 'OA_BROWSERS=chromium firefox webkit' 'os: [ubuntu-22.04, macos-latest, windows-latest]' "{ os: windows-latest, python: '3.8', node: '10.4.0' }" "{ os: ubuntu-22.04, python: '3.8', node: '10.4.0' }" 'run: just gate' '--expect-refusal'; do
   if ! grep -q -F -e "$needle" .github/workflows/ci.yml; then
     note "gate: the CI workflow no longer contains: $needle"
     fail=1

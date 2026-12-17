@@ -3,7 +3,9 @@
 Usage: result_types_test.py
 The extra schema declares an operation returning bytes and one returning a list of strings. Each facade, given a stand-in backend, decodes a response of the declared type and refuses one of another type as malformed.
 """
+import copy
 import json
+import pickle
 import struct
 import subprocess
 import sys
@@ -55,6 +57,12 @@ def main():
         for label, call in (("bytes_back", lambda: oa.bytes_back(b"x")), ("strings_back", lambda: oa.strings_back(["x"]))):
             for response in WRONG[label]:
                 run(label + " answered with another type", call, response, "Malformed")
+        # An error survives copy and pickle with its class, code and message, which a process pool needs to re-raise it in the parent.
+        for error in (oa.Domain(4, "overflow"), oa.OaError(99, "unknown code")):
+            for label, clone in (("copy", copy.copy(error)), ("deepcopy", copy.deepcopy(error)), ("pickle", pickle.loads(pickle.dumps(error)))):
+                if (type(clone), clone.code, str(clone)) != (type(error), error.code, str(error)):
+                    failures += 1
+                    print("FAIL python %s of %s: got %r" % (label, type(error).__name__, (type(clone).__name__, clone.code, str(clone))))
         node = subprocess.run(["node", str(HERE / "result_types_test.js"), str(dist / "node" / "oa"), json.dumps({"ok": {"bytes_back": BYTES_OK.hex(), "strings_back": LIST_OK.hex()}, "wrong": {k: [r.hex() for r in v] for k, v in WRONG.items()}})], capture_output=True, text=True)
         sys.stdout.write(node.stdout)
         sys.stderr.write(node.stderr)

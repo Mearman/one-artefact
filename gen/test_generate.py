@@ -36,6 +36,106 @@ def generate_with_digest(schema, out_dir):
     """Generates with the fingerprint of the schema's own JSON text, as the command line does with the file's text."""
     generate.generate(schema, out_dir, generate.schema_digest(json.dumps(schema).encode("utf-8")))
 
+class DeepestTypeTypeChecks(unittest.TestCase):
+    def test_a_type_at_the_depth_limit_yields_packages_that_pass_the_type_checkers(self):
+        depth = generate.MAX_TYPE_DEPTH
+        schema = schema_with(operation("deep", [("a", "list<" * depth + "i64" + ">" * depth)], result="list<" * depth + "string" + ">" * depth))
+        with tempfile.TemporaryDirectory() as work:
+            generate_with_digest(schema, work)
+            result = subprocess.run(
+                [sys.executable, "-m", "mypy", "--strict", "--no-incremental", "--python-executable", sys.executable, str(Path(work) / "python" / "oa")],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout[-1500:] + result.stderr[-500:])
+            tsc = shutil.which("tsc")
+            self.assertIsNotNone(tsc, "tsc is required, as the gate requires it")
+            declarations = subprocess.run([tsc, "--noEmit", "--strict", "--target", "es2020", "--lib", "es2020,dom", str(Path(work) / "node" / "oa" / "index.d.ts")], capture_output=True, text=True)
+            self.assertEqual(declarations.returncode, 0, declarations.stdout[-1500:])
+
+
+class MalformedSchemas(unittest.TestCase):
+    """A schema of the wrong shape is rejected by name before anything is written, never with a traceback."""
+
+    def rejected_with(self, schema, fragment):
+        with tempfile.TemporaryDirectory() as work:
+            with self.assertRaises(SystemExit) as caught:
+                generate_with_digest(schema, work)
+            self.assertIn(fragment, str(caught.exception))
+            self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
+
+    def test_every_field_of_the_wrong_json_type_or_missing_is_named(self):
+        def without(path):
+            schema = copy.deepcopy(BASE)
+            target = schema
+            for step in path[:-1]:
+                target = target[step]
+            del target[path[-1]]
+            return schema
+
+        def replaced(path, value):
+            schema = copy.deepcopy(BASE)
+            target = schema
+            for step in path[:-1]:
+                target = target[step]
+            target[path[-1]] = value
+            return schema
+
+        cases = [
+            ([], "not a JSON object"),
+            ({}, "'errors'"),
+            (replaced(["errors"], None), "'errors'"),
+            (without(["operations"]), "'operations'"),
+            (replaced(["operations"], {}), "'operations'"),
+            (replaced(["errors", 0], 3), "errors[0] is not an object"),
+            (without(["errors", 0, "name"]), "errors[0] has no string 'name'"),
+            (without(["errors", 0, "doc"]), "errors[0] has no string 'doc'"),
+            (without(["errors", 0, "code"]), "errors[0] has no 'code'"),
+            (replaced(["operations", 0], "x"), "operations[0] is not an object"),
+            (without(["operations", 0, "doc"]), "operations[0] has no string 'doc'"),
+            (without(["operations", 0, "id"]), "operations[0] has no 'id'"),
+            (without(["operations", 0, "params"]), "operations[0] has no list 'params'"),
+            (replaced(["operations", 0, "params"], "ab"), "operations[0] has no list 'params'"),
+            (replaced(["operations", 0, "params", 0], 5), "operations[0] params[0] is not an object"),
+            (without(["operations", 0, "params", 0, "name"]), "params[0] has no string 'name'"),
+            (without(["operations", 0, "params", 0, "type"]), "params[0] type is not a string"),
+            (replaced(["operations", 0, "params", 0, "type"], 7), "params[0] type is not a string"),
+            (replaced(["operations", 0, "params", 0, "type"], "list<>"), "is not a scalar type"),
+            (replaced(["operations", 0, "result"], "float"), "result is not a scalar type"),
+            (without(["operations", 0, "result"]), "result is not a string"),
+        ]
+        for schema, fragment in cases:
+            with self.subTest(fragment=fragment):
+                self.rejected_with(schema, fragment)
+
+    def test_a_list_type_nested_deeper_than_the_limit_is_rejected_and_the_limit_itself_generates(self):
+        def nested(depth):
+            return "list<" * depth + "i64" + ">" * depth
+
+        schema = copy.deepcopy(BASE)
+        schema["operations"].append(operation("deep", [("a", nested(generate.MAX_TYPE_DEPTH))]))
+        with tempfile.TemporaryDirectory() as work:
+            generate_with_digest(schema, work)
+            ast.parse((Path(work) / "python" / "oa" / "__init__.py").read_text(encoding="utf-8"))
+        for depth in (generate.MAX_TYPE_DEPTH + 1, 199, 400, 5000):
+            with self.subTest(depth=depth):
+                self.rejected_with(schema_with(operation("deep", [("a", nested(depth))])), "nests lists more than")
+
+    def test_the_type_depth_limit_leaves_room_inside_the_wire_formats_own_limit(self):
+        source = (HERE.parent / "crates" / "core" / "src" / "wire.rs").read_text(encoding="utf-8")
+        wire_depth = int(re.search(r"pub const MAX_DEPTH: usize = (\d+);", source).group(1))
+        self.assertLessEqual(generate.MAX_TYPE_DEPTH + 2, wire_depth)
+
+    def test_a_file_that_is_not_json_is_rejected_by_the_command_line(self):
+        with tempfile.TemporaryDirectory() as work:
+            broken = Path(work) / "broken.json"
+            broken.write_text("{not json", encoding="utf-8")
+            result = subprocess.run([sys.executable, str(HERE / "generate.py"), str(broken), str(Path(work) / "out")], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("schema rejected: the file is not valid JSON", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
 class GeneratedCodeTypeChecks(unittest.TestCase):
     def test_a_schema_with_no_errors_yields_a_facade_that_passes_mypy_strict(self):
         schema = copy.deepcopy(BASE)
