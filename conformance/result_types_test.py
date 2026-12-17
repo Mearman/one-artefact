@@ -1,0 +1,69 @@
+"""The facades check a decoded result against the type the schema declares, for the result types the shipped schema never returns.
+
+Usage: result_types_test.py
+The extra schema declares an operation returning bytes and one returning a list of strings. Each facade, given a stand-in backend, decodes a response of the declared type and refuses one of another type as malformed.
+"""
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "gen"))
+import generate  # noqa: E402
+
+
+def text(value):
+    raw = value.encode()
+    return b"\x05" + struct.pack("<I", len(raw)) + raw
+
+
+BYTES_OK = b"\x00\x06" + struct.pack("<I", 2) + b"\x01\x02"
+LIST_OK = b"\x00\x07" + struct.pack("<I", 2) + text("a") + text("bc")
+WRONG = {
+    "bytes_back": [b"\x00" + text("z"), b"\x00\x03" + struct.pack("<q", 1), b"\x00\x07" + struct.pack("<I", 0)],
+    "strings_back": [b"\x00\x06" + struct.pack("<I", 0), b"\x00\x07" + struct.pack("<I", 1) + b"\x03" + struct.pack("<q", 1), b"\x00" + text("z")],
+}
+
+
+def main():
+    schema_text = (HERE / "extra_schema.json").read_text(encoding="utf-8")
+    digest = generate.schema_digest(schema_text.encode("utf-8"))
+    failures = 0
+    with tempfile.TemporaryDirectory() as work:
+        dist = Path(work) / "dist"
+        generate.generate(json.loads(schema_text), str(dist), digest)
+        (dist / "python" / "oa" / "_oa_native.py").write_text("import struct\n\n\ndef call(op, payload):\n    return b'\\x00\\x03' + struct.pack('<q', %d)\n" % digest, encoding="utf-8")
+        sys.path.insert(0, str(dist / "python"))
+        import oa
+
+        def run(label, call, response, expect):
+            nonlocal failures
+            oa._native_call = lambda op, payload: response
+            try:
+                got = call()
+            except oa.OaError as error:
+                got = type(error).__name__
+            if got != expect:
+                failures += 1
+                print("FAIL python %s: expected %r, got %r" % (label, expect, got))
+
+        run("bytes result", lambda: oa.bytes_back(b"x"), BYTES_OK, b"\x01\x02")
+        run("list result", lambda: oa.strings_back(["x"]), LIST_OK, ["a", "bc"])
+        for label, call in (("bytes_back", lambda: oa.bytes_back(b"x")), ("strings_back", lambda: oa.strings_back(["x"]))):
+            for response in WRONG[label]:
+                run(label + " answered with another type", call, response, "Malformed")
+        node = subprocess.run(["node", str(HERE / "result_types_test.js"), str(dist / "node" / "oa"), json.dumps({"ok": {"bytes_back": BYTES_OK.hex(), "strings_back": LIST_OK.hex()}, "wrong": {k: [r.hex() for r in v] for k, v in WRONG.items()}})], capture_output=True, text=True)
+        sys.stdout.write(node.stdout)
+        sys.stderr.write(node.stderr)
+        failures += node.returncode != 0
+    if failures:
+        return 1
+    print("result types: both facades decode a bytes and a list result and refuse a result of another type")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

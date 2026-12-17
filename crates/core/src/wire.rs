@@ -334,6 +334,18 @@ mod tests {
     }
 
     #[test]
+    fn a_map_count_above_the_remaining_bytes_over_five_is_malformed_by_its_own_bound() {
+        // Each entry takes at least five bytes, so 1000 entries need 5000 and 4999 remaining bytes cannot hold them; a looser divisor would let the count through to fail later with another message.
+        let mut input = vec![MAP];
+        input.extend_from_slice(&1000u32.to_le_bytes());
+        input.resize(5 + 4999, NULL);
+        assert_eq!(
+            decode(&input).unwrap_err().message,
+            "map count exceeds input"
+        );
+    }
+
+    #[test]
     fn a_list_count_above_the_remaining_bytes_is_malformed_before_the_value_limit_applies() {
         // The count is within the whole input and past the value limit, so comparing it with the whole input instead of what remains would answer Limit.
         let count = MAX_VALUES + 1;

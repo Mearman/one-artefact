@@ -8,7 +8,7 @@ Requirements served: R6 (browsers and restricted hosts), R4 (no hand-written per
 
 ## Evidence
 
-- The browser facade is generated, not written: the Node and browser facades are built from one codec template, and each differs only in the few lines that obtain and call the wasm instance.
+- The browser facade is generated, not written: the Node and browser facades are built from one codec template, and each adds only its own loader and call adapter around that shared text: the Node facade chooses between the native file and the wasm module, and the browser facade instantiates the wasm module once the caller awaits `load()`.
 - `conformance/run_web.js` serves the built package and the shared case file over HTTP and runs every case in real engines through Playwright. CI runs it in Chromium, Firefox and WebKit, and every case passes in each. The gate fails if any case fails or the facade fails to load.
 - The same cases pass on the native module from Python and Node, and on the wasm module from Node, so the browser is a fourth backend that the one suite covers.
 - Native code cannot load in a browser, so wasm is the only in-process route there. A hosted service over HTTP or a WebSocket is the other route, which this repository does not evaluate (see "What is not evaluated" in the [architecture](../architecture.md)).

@@ -46,6 +46,7 @@ type ErrSetString = unsafe extern "C" fn(*mut Object, *const c_char);
 type NumberIndex = unsafe extern "C" fn(*mut Object) -> *mut Object;
 type LongAsLongLongAndOverflow = unsafe extern "C" fn(*mut Object, *mut c_int) -> i64;
 type DecRef = unsafe extern "C" fn(*mut Object);
+type IsInstance = unsafe extern "C" fn(*mut Object, *mut Object) -> c_int;
 
 struct Api {
     parse_tuple: ParseTuple,
@@ -58,6 +59,9 @@ struct Api {
     number_index: NumberIndex,
     long_as_long_long_and_overflow: LongAsLongLongAndOverflow,
     dec_ref: DecRef,
+    is_instance: IsInstance,
+    bool_type: *mut Object,
+    type_error: *mut Object,
 }
 
 // The only raw pointer is the address of CPython's exception type object, which lives for the whole process.
@@ -78,6 +82,9 @@ fn api() -> Option<&'static Api> {
             number_index: resolve::function(c"PyNumber_Index")?,
             long_as_long_long_and_overflow: resolve::function(c"PyLong_AsLongLongAndOverflow")?,
             dec_ref: resolve::function(c"Py_DecRef")?,
+            is_instance: resolve::function(c"PyObject_IsInstance")?,
+            bool_type: resolve::data(c"PyBool_Type")? as *mut Object,
+            type_error: *(resolve::data(c"PyExc_TypeError")? as *mut *mut Object),
         })
     })
     .as_ref()
@@ -134,6 +141,18 @@ unsafe extern "C" fn py_call(_module: *mut Object, args: *mut Object) -> *mut Ob
     ) == 0
     {
         return null_mut();
+    }
+    // A bool is an integer to Python but not a number to Node, so it is refused here as it is there.
+    match (api.is_instance)(op_object, api.bool_type) {
+        0 => {}
+        -1 => return null_mut(),
+        _ => {
+            (api.err_set_string)(
+                api.type_error,
+                c"operation identifier must be an integer, not a bool".as_ptr(),
+            );
+            return null_mut();
+        }
     }
     // The operation identifier is an integer in 0..=0x7fffffff, the range the Node module and the facades accept, and anything else is refused here rather than read modulo 2^32: `PyNumber_Index` raises TypeError for a float or any other non-integer.
     let index = (api.number_index)(op_object);
