@@ -9,8 +9,10 @@ The output directory receives python/oa, node/oa and web/oa.
 """
 import ast
 import builtins
+import errno
 import json
 import keyword
+import os
 import re
 import sys
 from pathlib import Path
@@ -326,12 +328,12 @@ def generate(schema, out_dir, digest):
     py = py.replace("@@ERROR_CLASSES@@", classes).replace("@@CLASS_TABLE@@", class_table)
     py = py.replace("@@FUNCTIONS@@", "\n\n".join(functions)).replace("@@ALL@@", ", ".join(repr(n) for n in exports))
     py = py.replace("@@SCHEMA_DIGEST@@", str(digest))
+    files = {}
     py_dir = Path(out_dir) / "python" / "oa"
-    py_dir.mkdir(parents=True, exist_ok=True)
-    (py_dir / "__init__.py").write_text(py, encoding="utf-8")
-    (py_dir / "py.typed").write_text("")
+    files[py_dir / "__init__.py"] = py
+    files[py_dir / "py.typed"] = ""
     # The native module is compiled, so the type checker learns its one function from a stub.
-    (py_dir / "_oa_native.pyi").write_text("def call(op: int, payload: bytes) -> bytes: ...\n", encoding="utf-8")
+    files[py_dir / "_oa_native.pyi"] = "def call(op: int, payload: bytes) -> bytes: ...\n"
 
     # JavaScript: Node and the browser share one codec and differ only in the adapter around it.
     js_classes = "\n".join(
@@ -378,7 +380,7 @@ def generate(schema, out_dir, digest):
         "/** Decodes the result carried by a successful response from rawCall. */",
         "export function decodeResponse(response: Uint8Array): unknown;",
     ]
-    write_package(Path(out_dir) / "node" / "oa", "index.js", node, node_declarations, "index.d.ts")
+    files.update(package_files(Path(out_dir) / "node" / "oa", "index.js", node, node_declarations, "index.d.ts"))
 
     web = (HERE / "templates" / "web.mjs.tmpl").read_text(encoding="utf-8")
     web = web.replace("@@WASM_CALL@@", wasm_call).replace("@@CODEC@@", codec).replace("@@EXPORT_NAMES@@", ", ".join(names))
@@ -393,18 +395,51 @@ def generate(schema, out_dir, digest):
         "/** Fetches and instantiates the wasm module; resolves once the operations can be called. `source` defaults to oa.wasm beside the module. */",
         "export function load(source?: string | URL | Request | Response | ArrayBuffer | ArrayBufferView): Promise<void>;",
     ]
-    write_package(Path(out_dir) / "web" / "oa", "index.mjs", web, web_declarations, "index.d.mts", module_type=True)
+    files.update(package_files(Path(out_dir) / "web" / "oa", "index.mjs", web, web_declarations, "index.d.mts", module_type=True))
+    write_files(files)
 
 
-def write_package(directory, entry, source, declarations, declarations_name, module_type=False):
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / entry).write_text(source, encoding="utf-8")
-    (directory / declarations_name).write_text("\n".join(declarations) + "\n", encoding="utf-8")
+def write_files(files):
+    """Writes every generated file, or none of them when a destination is unusable. `files` maps each path to its text. A path that cannot be written (an ancestor that is a file, a target that is a directory, a directory that is not writable) is refused before anything is written, and a write that still fails afterwards removes the files and directories this call created. A file that already existed is overwritten in place and not restored."""
+    for path in files:
+        if path.is_dir():
+            raise IsADirectoryError(errno.EISDIR, "a directory stands where a generated file goes", str(path))
+        if path.exists() and not os.access(path, os.W_OK):
+            raise PermissionError(errno.EACCES, "the generated file is not writable", str(path))
+        for ancestor in path.parents:
+            if ancestor.exists():
+                if not ancestor.is_dir():
+                    raise NotADirectoryError(errno.ENOTDIR, "a file stands where a generated directory goes", str(ancestor))
+                if not os.access(ancestor, os.W_OK | os.X_OK):
+                    raise PermissionError(errno.EACCES, "the directory is not writable", str(ancestor))
+                break
+    created = []
+    try:
+        for path in files:
+            missing = [parent for parent in reversed(path.parents) if not parent.exists()]
+            for parent in missing:
+                parent.mkdir()
+                created.append(parent)
+            if not path.exists():
+                created.append(path)
+            path.write_text(files[path], encoding="utf-8")
+    except OSError:
+        for entry in reversed(created):
+            if entry.is_dir():
+                entry.rmdir()
+            else:
+                entry.unlink(missing_ok=True)
+        raise
+
+
+def package_files(directory, entry, source, declarations, declarations_name, module_type=False):
+    files = {directory / entry: source, directory / declarations_name: "\n".join(declarations) + "\n"}
     manifest = {"name": "oa", "version": "0.0.0", "main": entry, "types": declarations_name, "private": True}
     if module_type:
         manifest["type"] = "module"
         manifest["exports"] = {".": {"types": "./" + declarations_name, "default": "./" + entry}}
-    (directory / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    files[directory / "package.json"] = json.dumps(manifest, indent=2) + "\n"
+    return files
 
 
 def main():

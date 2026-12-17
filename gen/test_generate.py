@@ -5,6 +5,7 @@ Usage: test_generate.py
 """
 import ast
 import copy
+import errno
 import json
 import re
 import shutil
@@ -188,6 +189,46 @@ class UnusableSchemaFiles(unittest.TestCase):
         self.assertIn("cannot write the generated packages", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_an_unusable_output_path_leaves_nothing_behind(self):
+        """Whichever package the blocked path belongs to, no other package is written and nothing the run created remains."""
+        blockers = {
+            "a file where python/oa goes": lambda out: (out / "python").mkdir() or (out / "python" / "oa").write_text("x", encoding="utf-8"),
+            "a file where node/oa goes": lambda out: (out / "node").mkdir() or (out / "node" / "oa").write_text("x", encoding="utf-8"),
+            "a directory where web/oa/index.mjs goes": lambda out: (out / "web" / "oa" / "index.mjs").mkdir(parents=True),
+        }
+        for label, block in blockers.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as work:
+                out = Path(work) / "out"
+                out.mkdir()
+                block(out)
+                before = sorted(str(path.relative_to(out)) for path in out.rglob("*"))
+                source = Path(work) / "schema.json"
+                source.write_text(json.dumps(BASE), encoding="utf-8")
+                result = self.run_generator(source, out)
+                self.assertEqual(result.returncode, 1, result.stderr[-300:])
+                self.assertIn("cannot write the generated packages", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(sorted(str(path.relative_to(out)) for path in out.rglob("*")), before, "nothing is written")
+
+    def test_a_write_that_fails_after_the_checks_removes_what_the_run_created(self):
+        with tempfile.TemporaryDirectory() as work:
+            first = Path(work) / "new" / "a.txt"
+            second = Path(work) / "new" / "b" / "c.txt"
+            real = Path.write_text
+
+            def failing(path, *args, **kwargs):
+                if path == second:
+                    raise OSError(errno.ENOSPC, "no space left", str(path))
+                return real(path, *args, **kwargs)
+
+            Path.write_text = failing
+            try:
+                with self.assertRaises(OSError):
+                    generate.write_files({first: "a", second: "c"})
+            finally:
+                Path.write_text = real
+            self.assertEqual(list(Path(work).iterdir()), [], "the directories and files the run created are gone")
+
 
 class GeneratedCodeTypeChecks(unittest.TestCase):
     def test_a_schema_with_no_errors_yields_a_facade_that_passes_mypy_strict(self):
@@ -286,6 +327,11 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
         self.rejected(schema_with(operation("add", [("a", "i64")])))
         self.rejected(schema_with(operation("one", [("a", "i64")], op_id=7), operation("two", [("a", "i64")], op_id=7)))
         self.rejected(schema_with(operation("dup", [("a", "i64"), ("a", "i64")])))
+
+    def test_two_errors_with_one_code_are_rejected(self):
+        schema = copy.deepcopy(BASE)
+        schema["errors"].append({"name": "Twin", "code": schema["errors"][0]["code"], "doc": "Shares a code."})
+        self.rejected(schema)
 
 
 class ErrorNamesThatBreakDeclarations(unittest.TestCase):
