@@ -69,31 +69,42 @@ if (backend === 'native') {
 }
 report(`generated facade add (${backend})`, perCall(() => oa.add(xs[k & 1023], ys[k++ & 1023]), 200000) / base, 'adding two bigints in JavaScript');
 
-// The design before the integer path was specialised: the same operation through the generic codec. The generator is run with the specialisation switched off, and the result is placed beside the same native and wasm files, so only the facade differs.
-{
+// Two earlier designs are measured by generating the same facade with one decision undone, placed beside the same native and wasm files, so only the facade differs. The schema's digest is the original file's, so the facade accepts the backend.
+function facadeVariant(patch, editSchema) {
   const root = path.resolve(__dirname, '..');
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-generic-'));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-variant-'));
   try {
-    const schemaPath = path.join(root, 'schema', 'api.json');
-    childProcess.execFileSync(process.env.PYTHON || 'python3', [
-      '-c',
-      'import json, sys; sys.path.insert(0, sys.argv[1]); import generate; generate.is_integer_call = lambda params, result: False; text = open(sys.argv[2], "rb").read(); generate.generate(json.loads(text.decode("utf-8")), sys.argv[3], generate.schema_digest(text))',
-      path.join(root, 'gen'),
-      schemaPath,
-      path.join(work, 'generated'),
-    ], { stdio: ['ignore', 'ignore', 'inherit'] });
-    const genericDir = path.join(work, 'oa');
-    fs.mkdirSync(genericDir);
+    const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+    const code = [
+      'import json, sys',
+      'sys.path.insert(0, sys.argv[1])',
+      'import generate',
+      patch,
+      'text = open(sys.argv[2], "rb").read()',
+      'schema = json.loads(text.decode("utf-8"))',
+      editSchema,
+      'generate.generate(schema, sys.argv[3], generate.schema_digest(text))',
+    ].join('\n');
+    childProcess.execFileSync(python, ['-c', code, path.join(root, 'gen'), path.join(root, 'schema', 'api.json'), path.join(work, 'generated')], { stdio: ['ignore', 'ignore', 'inherit'] });
+    const variantDir = path.join(work, 'oa');
+    fs.mkdirSync(variantDir);
     const built = path.resolve(process.argv[2]);
-    for (const name of fs.readdirSync(built)) fs.copyFileSync(path.join(built, name), path.join(genericDir, name));
-    fs.copyFileSync(path.join(work, 'generated', 'node', 'oa', 'index.js'), path.join(genericDir, 'index.js'));
-    const generic = require(genericDir);
-    if (generic.add(2n, 3n) !== 5n) throw new Error('the generic-codec facade did not add');
-    report(`add through the generic codec (${backend})`, perCall(() => generic.add(xs[k & 1023], ys[k++ & 1023]), 200000) / base, 'adding two bigints in JavaScript');
+    for (const name of fs.readdirSync(built)) fs.copyFileSync(path.join(built, name), path.join(variantDir, name));
+    fs.copyFileSync(path.join(work, 'generated', 'node', 'oa', 'index.js'), path.join(variantDir, 'index.js'));
+    return require(variantDir);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
 }
+
+// The design before the integer path was specialised: the same operation through the generic codec.
+const generic = facadeVariant('generate.is_integer_call = lambda params, result: False', '');
+if (generic.add(2n, 3n) !== 5n) throw new Error('the generic-codec facade did not add');
+report(`add through the generic codec (${backend})`, perCall(() => generic.add(xs[k & 1023], ys[k++ & 1023]), 200000) / base, 'adding two bigints in JavaScript');
+
+// The design before floats were packed: one tagged value per element, made by declaring the parameter a list of any value.
+const perElement = facadeVariant('', 'for op in schema["operations"]:\n    if op["name"] == "sum_f64":\n        op["params"][0]["type"] = "list<any>"');
+if (perElement.sum_f64([0.5, 0.25]) !== 0.75) throw new Error('the per-element facade did not sum');
 
 for (const size of [1 << 10, 1 << 16, 1 << 22]) {
   const data = new Uint8Array(size).map((_, i) => i & 255);
@@ -114,6 +125,8 @@ for (const count of [1000, 100000]) {
   }, calls);
   const crossing = perCall(() => oa.sum_f64(values), calls);
   report(`sum ${count} floats through the facade (${backend})`, crossing / local, 'a plain loop summing the same array in JavaScript');
+  const tagged = perCall(() => perElement.sum_f64(values), calls);
+  report(`sum ${count} floats framed per element (${backend})`, tagged / local, 'a plain loop summing the same array in JavaScript');
 }
 
 if (sink < 0) console.log(sink);

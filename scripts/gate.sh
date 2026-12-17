@@ -35,7 +35,7 @@ for record in docs/decisions/*.md; do
 done
 
 # The workflow is where R5 and R6 are enforced, so the gate checks that it still names every engine and the oldest version pair.
-for needle in 'OA_BROWSERS=chromium firefox webkit' 'os: [ubuntu-22.04, macos-latest, windows-latest]' "{ os: windows-latest, python: '3.8', node: '10.4.0' }" "{ os: ubuntu-22.04, python: '3.8', node: '10.4.0' }" 'run: just gate' '--expect-refusal'; do
+for needle in 'OA_BROWSERS=chromium firefox webkit' 'os: [ubuntu-22.04, macos-latest, windows-latest]' "{ os: windows-latest, python: '3.8', node: '10.4.0' }" "{ os: ubuntu-22.04, python: '3.8', node: '10.4.0' }" 'run: just gate' '--expect-refusal' 'python -W error conformance/run.py dist/python' '[ "${{ matrix.node }}" = "14" ]'; do
   if ! grep -q -F -e "$needle" .github/workflows/ci.yml; then
     note "gate: the CI workflow no longer contains: $needle"
     fail=1
@@ -48,7 +48,8 @@ fi
 
 # Code checks. Each tool is required: a missing one fails the gate instead of skipping the check.
 py=python3
-command -v python3 >/dev/null 2>&1 || py=python
+# A python3 that does not run (the Microsoft Store stub that Windows puts on the path) is passed over for python.
+command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1 || py=python
 
 # CI runs the browser step on Linux: a missing OA_BROWSERS there would silently drop it.
 if [ -n "${CI:-}" ] && [ "${RUNNER_OS:-}" = "Linux" ] && [ -z "${OA_BROWSERS:-}" ]; then
