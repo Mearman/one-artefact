@@ -1752,6 +1752,51 @@
    "expect": {
     "error": "Malformed"
    }
+  },
+  {
+   "name": "add refuses 2^63 before a mistyped second argument",
+   "op": "add",
+   "args": [
+    {
+     "i": "9223372036854775808"
+    },
+    {
+     "s": "x"
+    }
+   ],
+   "expect": {
+    "rejected": "range"
+   }
+  },
+  {
+   "name": "add refuses below the minimum before a mistyped second argument",
+   "op": "add",
+   "args": [
+    {
+     "i": "-9223372036854775809"
+    },
+    {
+     "s": "x"
+    }
+   ],
+   "expect": {
+    "rejected": "range"
+   }
+  },
+  {
+   "name": "divide refuses 2^63 before a mistyped second argument",
+   "op": "divide",
+   "args": [
+    {
+     "i": "9223372036854775808"
+    },
+    {
+     "s": "x"
+    }
+   ],
+   "expect": {
+    "rejected": "range"
+   }
   }
  ]
 }

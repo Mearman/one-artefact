@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Runs conformance/cases.json against the generated Python facade.
 
-Usage: run.py <directory containing the oa package> Exits 0 only when every case produced exactly the expected result.
+Usage: run.py <directory containing the oa package>
+
+Exits 0 only when every case produced exactly the expected result.
 
 Values are tagged JSON so that every language can represent them exactly: {"i": "<decimal>"} an integer, {"f": number or "nan", "inf", "-inf", "-0"} a float, {"s": text}, {"b": hex}, {"l": [..]}, {"m": [[key, value], ..]} a map as ordered pairs, null, true, false. {"repeat_bytes": {...}} and {"range_ints": n} expand to large values so the case file stays small.
 """

@@ -8,7 +8,7 @@ Requirements served: R2 (native speed).
 
 ## Evidence
 
-`bench/compare_backends.js` times the raw native call with a prebuilt request in both forms in one process ([measurements](../measurements.md)): returning a new Buffer costs about six times as much as writing into a caller-owned buffer, so allocating the response is most of the call. The factor was measured on one Linux host; the order is what the decision relies on.
+`bench/compare_backends.js` times the raw native call with a prebuilt request in both forms in one process ([measurements](../measurements.md)): returning a new Buffer costs a multiple of writing into a caller-owned buffer, so allocating the response is most of the call. The measurements file holds the figures; the order is what the decision relies on.
 
 ## Rejected alternatives
 

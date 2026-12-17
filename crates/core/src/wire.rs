@@ -334,6 +334,29 @@ mod tests {
     }
 
     #[test]
+    fn a_float_count_above_the_remaining_bytes_over_eight_is_malformed_by_its_own_bound() {
+        // 100 floats need 800 bytes, so 799 remaining bytes cannot hold them; a looser divisor would let the count through to fail later with another message.
+        let mut input = vec![FLOATS];
+        input.extend_from_slice(&100u32.to_le_bytes());
+        input.resize(5 + 799, 0);
+        assert_eq!(
+            decode(&input).unwrap_err().message,
+            "float count exceeds input"
+        );
+    }
+
+    #[test]
+    fn a_list_count_one_above_the_remaining_bytes_is_malformed_by_its_own_bound() {
+        let mut input = vec![LIST];
+        input.extend_from_slice(&10u32.to_le_bytes());
+        input.resize(5 + 9, NULL);
+        assert_eq!(
+            decode(&input).unwrap_err().message,
+            "list count exceeds input"
+        );
+    }
+
+    #[test]
     fn a_map_count_above_the_remaining_bytes_over_five_is_malformed_by_its_own_bound() {
         // Each entry takes at least five bytes, so 1000 entries need 5000 and 4999 remaining bytes cannot hold them; a looser divisor would let the count through to fail later with another message.
         let mut input = vec![MAP];

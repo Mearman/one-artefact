@@ -20,9 +20,10 @@ if printf '%s\n' "$docs" | xargs grep -n -F -e "$spaced_double_hyphen" -e "$em_d
   fail=1
 fi
 
-# A public repository carries no local paths, email addresses or machine identifiers.
-if printf '%s\n' "$docs" | xargs grep -n -E '/Users/|/home/[a-z]|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}|\.local\b'; then
-  note "gate: a private identifier appears in a document"
+# A public repository carries no local paths, email addresses or machine identifiers, in any tracked text file. This file is left out because it holds the patterns, and lock files because they hold registry addresses and checksums.
+tracked=$(git ls-files | grep -v -e '^scripts/gate\.sh$' -e 'Cargo\.lock$' -e 'package-lock\.json$')
+if printf '%s\n' "$tracked" | xargs grep -I -n -E '/Users/|/home/[a-z]|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}|\.local\b'; then
+  note "gate: a private identifier appears in a tracked file"
   fail=1
 fi
 

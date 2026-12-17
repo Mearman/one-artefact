@@ -2,7 +2,8 @@
 """Byte-level parity and robustness check for the backends.
 
 Usage:
-  frames.py write <corpus file>           writes a deterministic corpus of request frames frames.py hash <package dir> <corpus>   answers every frame with the Python native module and prints a digest of the responses
+  frames.py write <corpus file>           writes a deterministic corpus of request frames
+  frames.py hash <package dir> <corpus>   answers every frame with the Python native module and prints a digest of the responses
 
 A frame is an operation identifier and request bytes. The corpus holds well-formed requests for every operation, requests with wrong argument shapes, and mutations of both (flipped bytes, truncation, appended bytes and pure noise). Every backend must answer every frame with a well-formed response and without crashing, and every backend must produce the same bytes, so the digests of all backends must be equal. conformance/frames.js prints the digest for the Node backends, and conformance/parity.sh compares them.
 """
@@ -17,7 +18,7 @@ SCHEMA = json.loads((Path(__file__).resolve().parent.parent / "schema" / "api.js
 # Every operation the schema defines, plus two identifiers it does not, so the unknown-operation path is exercised.
 OPERATIONS = max(op["id"] for op in SCHEMA["operations"]) + 3
 FRAMES = 6000
-# The parity checks compare backends with one another, so an empty random corpus would pass them; this floor is what each check asserts the corpus holds.
+# The parity checks compare backends with one another, so an empty random corpus would pass them; the corpus writer asserts this floor on the random part.
 MINIMUM_FRAMES = 1000
 
 
