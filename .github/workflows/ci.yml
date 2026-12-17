@@ -85,7 +85,7 @@ jobs:
       - name: conformance on the native module
         shell: bash
         run: |
-          python conformance/run.py dist/python
+          python -W error conformance/run.py dist/python
           node conformance/run.js dist/node/oa native
       - name: conformance on the wasm module
         shell: bash

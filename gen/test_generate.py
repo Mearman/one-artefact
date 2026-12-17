@@ -7,6 +7,7 @@ import ast
 import copy
 import errno
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -170,6 +171,43 @@ class UnusableSchemaFiles(unittest.TestCase):
                 self.assertIn(fragment, result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertFalse((Path(work) / "out").exists(), "nothing is written")
+
+    def test_empty_paths_and_oversized_files_are_refused_by_name(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "schema.json"
+            source.write_text(json.dumps(BASE), encoding="utf-8")
+            huge = Path(work) / "huge.json"
+            huge.write_bytes(b" " * (generate.MAX_SCHEMA_BYTES + 1))
+            cases = (
+                ("an empty schema path", ["", str(Path(work) / "out")], "path of the schema file is empty"),
+                ("an empty output path", [str(source), ""], "path of the output directory is empty"),
+                ("a file over the size limit", [str(huge), str(Path(work) / "out")], "larger than"),
+            )
+            for label, arguments, fragment in cases:
+                with self.subTest(label):
+                    result = subprocess.run([sys.executable, str(HERE / "generate.py"), *arguments], capture_output=True, text=True, cwd=work)
+                    self.assertEqual(result.returncode, 1, result.stderr[-300:])
+                    self.assertIn(fragment, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(sorted(path.name for path in Path(work).iterdir()), ["huge.json", "schema.json"], "nothing is written")
+
+    def test_a_symbolic_link_where_a_generated_file_goes_is_refused_and_kept(self):
+        for label, target in (("a broken link", "nowhere"), ("a link to another file", "elsewhere.txt")):
+            with self.subTest(label), tempfile.TemporaryDirectory() as work:
+                out = Path(work) / "out"
+                (out / "web" / "oa").mkdir(parents=True)
+                (Path(work) / "elsewhere.txt").write_text("keep", encoding="utf-8")
+                link = out / "web" / "oa" / "index.mjs"
+                os.symlink(str(Path(work) / target), str(link))
+                source = Path(work) / "schema.json"
+                source.write_text(json.dumps(BASE), encoding="utf-8")
+                result = self.run_generator(source, out)
+                self.assertEqual(result.returncode, 1, result.stderr[-300:])
+                self.assertIn("cannot write the generated packages", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertTrue(link.is_symlink(), "the link is still there")
+                self.assertEqual((Path(work) / "elsewhere.txt").read_text(encoding="utf-8"), "keep")
+                self.assertEqual(sorted(path.relative_to(out).as_posix() for path in out.rglob("*")), ["web", "web/oa", "web/oa/index.mjs"], "nothing else is written")
 
     def test_a_missing_schema_file_is_refused_by_name(self):
         with tempfile.TemporaryDirectory() as work:

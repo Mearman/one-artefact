@@ -43,6 +43,7 @@ The baseline for a call is adding two `bigint` values in JavaScript, with operan
 | raw call returning a new Buffer, request prebuilt | 250 to 440 | not applicable |
 | raw call into a caller-owned buffer, request prebuilt | 32 to 63 | not applicable |
 | generated facade, `add` | 36 to 63 | 60 to 135 |
+| the same `add` through the generic codec | 340 to 390 | 680 to 750 |
 | echo 1 KiB | 9 to 14 | 7 to 9 |
 | echo 64 KiB | 5 to 6 | 27 to 33 |
 | echo 4 MiB | 7 to 8 | 30 to 35 |
