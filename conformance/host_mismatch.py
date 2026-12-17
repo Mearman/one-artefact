@@ -105,7 +105,7 @@ def raw_call_arguments(dist):
         "  let threw = false; try { oa.rawCall(4, detached); } catch (e) { threw = e instanceof TypeError; }"
         "  if (!threw) throw new Error('rawCall did not throw a TypeError for a detached view');"
         "} else if (process.env.OA_ALLOW_SKIPS === '1') { console.log('host_mismatch: skipped the detached view check on a Node without structuredClone'); } else { throw new Error('the detached view check needs structuredClone; set OA_ALLOW_SKIPS=1 to skip it on an old Node'); }"
-        "for (const bad of [2 ** 31, 2 ** 32, -1]) { let ranged = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; } if (!ranged) throw new Error('rawCall accepted the identifier ' + bad); }"
+        "for (const bad of [2 ** 31, 2 ** 32, -1, 1.5, NaN, Infinity]) { let ranged = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; } if (!ranged) throw new Error('rawCall accepted the identifier ' + bad); }"
         "if (oa.rawCall(0x7fffffff, new Uint8Array([7, 0, 0, 0, 0])).length === 0) throw new Error('rawCall refused the largest identifier');"
         # A value that is not a number is a TypeError, as in the native call, and the identifier is read before the payload.
         "for (const bad of ['0', null, true, 1n, {}, undefined]) { let refused = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { refused = e instanceof TypeError; } if (!refused) throw new Error('rawCall did not throw a TypeError for the identifier ' + String(bad)); }"
