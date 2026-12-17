@@ -411,10 +411,19 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     try:
-        schema = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+        text = Path(sys.argv[1]).read_bytes()
+    except OSError as error:
+        raise SystemExit("cannot read the schema file: %s" % error)
+    try:
+        schema = json.loads(text.decode("utf-8"))
     except ValueError as error:
         raise SystemExit("schema rejected: the file is not valid JSON (%s)" % error)
-    generate(schema, sys.argv[2], schema_digest(Path(sys.argv[1]).read_bytes()))
+    except RecursionError:
+        raise SystemExit("schema rejected: the file nests JSON values too deeply to parse")
+    try:
+        generate(schema, sys.argv[2], schema_digest(text))
+    except OSError as error:
+        raise SystemExit("cannot write the generated packages: %s" % error)
 
 
 if __name__ == "__main__":
