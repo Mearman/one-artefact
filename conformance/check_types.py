@@ -3,6 +3,7 @@
 Usage: check_types.py <dist directory>
 mypy runs over the facade and a file of correct uses, which must pass, and over a file of misuses, where the lines marked `# error` must each be refused and no other line may be. mypy comes from `pip install mypy`, like tsc and wasm-opt for the other facades.
 """
+import os
 import re
 import subprocess
 import sys
@@ -12,11 +13,15 @@ HERE = Path(__file__).resolve().parent
 
 
 def mypy(*targets, dist):
+    # A minimal environment keeps the caller's PYTHONPATH and settings out of the check. SYSTEMROOT is the one variable passed through: Windows interpreters before 3.12 cannot seed their hash randomisation without it and abort at start-up.
+    env = {"MYPYPATH": str(dist / "python"), "PATH": "/usr/bin:/bin"}
+    if "SYSTEMROOT" in os.environ:
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
     return subprocess.run(
         [sys.executable, "-m", "mypy", "--strict", "--no-incremental", "--python-executable", sys.executable, *map(str, targets)],
         capture_output=True,
         text=True,
-        env={"MYPYPATH": str(dist / "python"), "PATH": "/usr/bin:/bin"},
+        env=env,
     )
 
 
