@@ -32,7 +32,7 @@ lint:
 # Run every benchmark against a fresh build.
 bench: build
     {{python}} bench/bench.py dist/python
-    OA_BACKEND=native node bench/bench.js dist/node/oa
-    OA_BACKEND=wasm node bench/bench.js dist/node/oa
+    PYTHON={{python}} OA_BACKEND=native node bench/bench.js dist/node/oa
+    PYTHON={{python}} OA_BACKEND=wasm node bench/bench.js dist/node/oa
     node bench/compare_backends.js dist/node/oa
     {{python}} bench/process_boundary.py dist/python

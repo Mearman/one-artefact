@@ -209,6 +209,66 @@ class UnusableSchemaFiles(unittest.TestCase):
                 self.assertEqual((Path(work) / "elsewhere.txt").read_text(encoding="utf-8"), "keep")
                 self.assertEqual(sorted(path.relative_to(out).as_posix() for path in out.rglob("*")), ["web", "web/oa", "web/oa/index.mjs"], "nothing else is written")
 
+    def test_a_link_at_a_directory_or_a_hard_link_at_a_file_is_refused_and_nothing_outside_is_written(self):
+        def link_directory(out, work):
+            (Path(work) / "elsewhere").mkdir()
+            os.symlink(str(Path(work) / "elsewhere"), str(out / "python"))
+            return Path(work) / "elsewhere"
+
+        def hard_link_file(out, work):
+            (out / "node" / "oa").mkdir(parents=True)
+            (Path(work) / "shared.js").write_text("shared", encoding="utf-8")
+            os.link(str(Path(work) / "shared.js"), str(out / "node" / "oa" / "index.js"))
+            return Path(work)
+
+        for label, prepare in (("a linked directory", link_directory), ("a hard-linked file", hard_link_file)):
+            with self.subTest(label), tempfile.TemporaryDirectory() as work:
+                out = Path(work) / "out"
+                out.mkdir()
+                watched = prepare(out, work)
+                source = Path(work) / "schema.json"
+                source.write_text(json.dumps(BASE), encoding="utf-8")
+                outside_before = sorted(path.name for path in watched.iterdir())
+                result = self.run_generator(source, out)
+                self.assertEqual(result.returncode, 1, result.stderr[-300:])
+                self.assertIn("cannot write the generated packages", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(sorted(path.name for path in watched.iterdir()), outside_before, "nothing is written outside the output directory")
+                if label == "a hard-linked file":
+                    self.assertEqual((Path(work) / "shared.js").read_text(encoding="utf-8"), "shared")
+
+    @unittest.skipUnless(os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0, "directory permissions are enforced only for an ordinary POSIX user")
+    def test_a_read_only_directory_from_an_earlier_run_is_refused_before_anything_is_written(self):
+        with tempfile.TemporaryDirectory() as work:
+            out = Path(work) / "out"
+            generate_with_digest(copy.deepcopy(BASE), out)
+            before = {path: path.read_bytes() for path in out.rglob("*") if path.is_file()}
+            (out / "web" / "oa").chmod(0o555)
+            try:
+                source = Path(work) / "schema.json"
+                changed = copy.deepcopy(BASE)
+                changed["operations"][0]["doc"] = "Changed so that a rewrite would be visible."
+                source.write_text(json.dumps(changed), encoding="utf-8")
+                result = self.run_generator(source, out)
+            finally:
+                (out / "web" / "oa").chmod(0o755)
+            self.assertEqual(result.returncode, 1, result.stderr[-300:])
+            self.assertIn("cannot write the generated packages", result.stderr)
+            self.assertEqual({path: path.read_bytes() for path in out.rglob("*") if path.is_file()}, before, "no file is rewritten")
+
+    def test_duplicate_keys_are_refused_and_a_byte_order_mark_is_accepted(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "schema.json"
+            text = json.dumps(BASE)
+            source.write_text(text.replace('"operations"', '"operations": [], "operations"', 1), encoding="utf-8")
+            result = self.run_generator(source, Path(work) / "out")
+            self.assertEqual(result.returncode, 1, result.stderr[-300:])
+            self.assertIn("appears twice", result.stderr)
+            self.assertFalse((Path(work) / "out").exists())
+            source.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
+            result = self.run_generator(source, Path(work) / "out")
+            self.assertEqual(result.returncode, 0, result.stderr[-300:])
+
     def test_a_missing_schema_file_is_refused_by_name(self):
         with tempfile.TemporaryDirectory() as work:
             result = self.run_generator(Path(work) / "absent.json", Path(work) / "out")
@@ -262,7 +322,7 @@ class UnusableSchemaFiles(unittest.TestCase):
             Path.write_text = failing
             try:
                 with self.assertRaises(OSError):
-                    generate.write_files({first: "a", second: "c"})
+                    generate.write_files({first: "a", second: "c"}, Path(work))
             finally:
                 Path.write_text = real
             self.assertEqual(list(Path(work).iterdir()), [], "the directories and files the run created are gone")
@@ -325,6 +385,21 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
         for name in ("call", "fail", "array", "struct", "rawCall", "load", "backend", "errorNames", "Writer", "readInt64", "then", "rawLength", "exactCall"):
             with self.subTest(name=name):
                 self.rejected(schema_with(operation(name, [("a", "i64")])))
+
+    def test_the_verdict_does_not_depend_on_the_interpreter(self):
+        """A builtin of a newer Python is refused on an older one, so the same schema gets the same verdict wherever the generator runs."""
+        for name in ("aiter", "anext", "EncodingWarning", "ExceptionGroup", "BaseExceptionGroup", "PythonFinalizationError", "WindowsError", "copyright", "exit"):
+            with self.subTest(name=name):
+                self.rejected(schema_with(operation(name, [("a", "i64")])))
+
+    def test_every_builtin_the_generated_python_uses_is_reserved(self):
+        import builtins
+
+        with tempfile.TemporaryDirectory() as work:
+            generate_with_digest(copy.deepcopy(BASE), work)
+            tree = ast.parse((Path(work) / "python" / "oa" / "__init__.py").read_text(encoding="utf-8"))
+        used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} & set(dir(builtins))
+        self.assertLessEqual(used, generate.reserved_names(), "a builtin the generated code uses is not reserved")
 
     def test_keywords_and_builtins(self):
         for name in ("class", "if", "import", "None", "int", "bytes", "list", "function", "new", "await"):

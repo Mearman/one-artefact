@@ -47,10 +47,12 @@ The baseline for a call is adding two `bigint` values in JavaScript, with operan
 | echo 1 KiB | 9 to 14 | 7 to 9 |
 | echo 64 KiB | 5 to 6 | 27 to 33 |
 | echo 4 MiB | 7 to 8 | 30 to 35 |
-| sum 1,000 floats | 3.8 to 6.7 | 5 to 9 |
-| sum 100,000 floats | 2.7 to 2.9 | 6 to 8 |
+| sum 1,000 floats | 3.8 to 21 | 5 to 17 |
+| sum 100,000 floats | 2.7 to 9.1 | 6 to 12 |
+| the same sum of 1,000 floats with one tagged value per element | 32 to 42 | 51 to 67 |
+| the same sum of 100,000 floats with one tagged value per element | 37 to 42 | 44 to 45 |
 
-The two backends are compared against each other in the next section and not by dividing these columns, because each column is a ratio to a baseline measured in its own process.
+The runs behind these rows were taken at different times under different load, so the ranges are wide and only orderings are findings: in every run the per-element rows sit above the packed rows at both sizes on both backends, and the generic-codec `add` sits above the specialised one. The two backends are compared against each other in the next section and not by dividing these columns, because each column is a ratio to a baseline measured in its own process.
 
 ### Native against wasm, in one process
 
