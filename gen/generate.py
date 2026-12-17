@@ -18,7 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-# The deepest list nesting a schema type may have. The decoders refuse a value nested more than 64 levels (`MAX_DEPTH` in crates/core/src/wire.rs), and a request is itself a list around its arguments with a scalar at the bottom of a type, so a type any deeper could never be sent; it would also make the generated Python literal too deeply parenthesised to parse. A test ties this to the core's constant.
+# The deepest list nesting a schema type may have. The decoders refuse a value nested more than 64 levels (`MAX_DEPTH` in crates/core/src/wire.rs), and a request is itself a list around its arguments with a scalar at the bottom of a type, so a type nested more than about 63 deep could never be sent. The limit is a chosen margin below that, and a deeper type would also make the generated Python literal too deeply parenthesised to parse. A test ties this to the core's constant.
 MAX_TYPE_DEPTH = 60
 SCALAR_TYPES = ("i64", "f64", "string", "bytes", "any")
 
@@ -269,9 +269,9 @@ def python_integer_function(op, params, signature, result):
         "_frame_%(name)s = struct.Struct(%(fmt)r).pack\n\n\n"
         'def %(name)s(%(signature)s) -> int:\n    """%(doc)s"""\n'
         '    if %(checks)s:\n        _refuse_arguments(%(names)s)\n'
-        "    try:\n        frame = _frame_%(name)s(%(frame)s)\n"
+        "    try:\n        _frame = _frame_%(name)s(%(frame)s)\n"
         '    except struct.error:\n        raise OverflowError("integer out of 64-bit range") from None\n'
-        "    _response = _native_call(%(id)d, frame)\n"
+        "    _response = _native_call(%(id)d, _frame)\n"
         "    if not _response:\n        raise _refuse(1, \"empty response\")\n"
         "    if _response[0] == 0:\n        if len(_response) != 10 or _response[1] != 3:\n            _bad_result()\n        _value: int = _unpack_i64(_response, 2)[0]\n        return _value\n"
         "    return _fail(_response)\n"

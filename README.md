@@ -13,7 +13,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 - Rust (stable, installed with [rustup](https://rustup.rs)) with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
 - Python 3.8 or later, and Node 10.4 or later (the first release with `BigInt`), to run the built packages
 - [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
-- [TypeScript](https://www.typescriptlang.org/) on the path (`tsc`), which the gate uses to compile the generated declarations: `npm install --global typescript`
+- [TypeScript](https://www.typescriptlang.org/) on the path (`tsc`, version 5.0 or later, for `--moduleResolution bundler`), which the gate uses to compile the generated declarations: `npm install --global typescript`
 - [mypy](https://mypy-lang.org/) installed for the same `python3` the gate runs, which runs it in strict mode over the generated Python facade: `python3 -m pip install mypy`
 - `rustfmt` and `clippy`, which the gate runs: `rustup component add rustfmt clippy`
 - Optional, for the browser conformance step: [Playwright](https://playwright.dev) with its engines (`npm install --global playwright`, then `playwright install chromium firefox webkit`, with `NODE_PATH` set to the global modules directory, `export NODE_PATH="$(npm root --global)"`), used only when `OA_BROWSERS` names the engines to run
@@ -21,7 +21,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 - Git, because the gate lists the tracked files, so it runs only in a checkout
 - A Node recent enough to run every check of the gate: 20 or later, with the gate job using the latest release (an older Node fails the gate at the first check it cannot run; the version matrix runs the rest of the checks on the older versions)
 - A POSIX shell for `scripts/gate.sh` (Git Bash on Windows)
-- [`just`](https://github.com/casey/just), optional: the `justfile` names the commands below (`just build`, `just gate`, `just bench`, `just lint`, `just fmt`, `just test-generator`; `just` alone lists them). Each recipe is a short sequence of the commands the scripts and tools already take, so everything also runs without it. `just` is used rather than `make` because it runs the same on Windows, where `make` is not installed by default.
+- [`just`](https://github.com/casey/just), optional: the `justfile` runs its recipes with `bash` and names the commands below (`just build`, `just gate`, `just bench`, `just lint`, `just fmt`, `just test-generator`; `just` alone lists them). Each recipe is a short sequence of the commands the scripts and tools already take, so everything also runs without it. `just` is used rather than `make` because it runs the same on Windows, where `make` is not installed by default.
 
 ## Build and use
 

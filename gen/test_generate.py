@@ -36,22 +36,28 @@ def generate_with_digest(schema, out_dir):
     """Generates with the fingerprint of the schema's own JSON text, as the command line does with the file's text."""
     generate.generate(schema, out_dir, generate.schema_digest(json.dumps(schema).encode("utf-8")))
 
+
+def assert_generated_packages_type_check(testcase, work):
+    """The Python package passes mypy --strict and the declarations pass tsc --strict, the two checks the gate holds every generated facade to."""
+    result = subprocess.run(
+        [sys.executable, "-m", "mypy", "--strict", "--no-incremental", "--python-executable", sys.executable, str(Path(work) / "python" / "oa")],
+        capture_output=True,
+        text=True,
+    )
+    testcase.assertEqual(result.returncode, 0, result.stdout[-1500:] + result.stderr[-500:])
+    tsc = shutil.which("tsc")
+    testcase.assertIsNotNone(tsc, "tsc is required, as the gate requires it")
+    declarations = subprocess.run([tsc, "--noEmit", "--strict", "--target", "es2020", "--lib", "es2020,dom", str(Path(work) / "node" / "oa" / "index.d.ts")], capture_output=True, text=True)
+    testcase.assertEqual(declarations.returncode, 0, declarations.stdout[-1500:])
+
+
 class DeepestTypeTypeChecks(unittest.TestCase):
     def test_a_type_at_the_depth_limit_yields_packages_that_pass_the_type_checkers(self):
         depth = generate.MAX_TYPE_DEPTH
         schema = schema_with(operation("deep", [("a", "list<" * depth + "i64" + ">" * depth)], result="list<" * depth + "string" + ">" * depth))
         with tempfile.TemporaryDirectory() as work:
             generate_with_digest(schema, work)
-            result = subprocess.run(
-                [sys.executable, "-m", "mypy", "--strict", "--no-incremental", "--python-executable", sys.executable, str(Path(work) / "python" / "oa")],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 0, result.stdout[-1500:] + result.stderr[-500:])
-            tsc = shutil.which("tsc")
-            self.assertIsNotNone(tsc, "tsc is required, as the gate requires it")
-            declarations = subprocess.run([tsc, "--noEmit", "--strict", "--target", "es2020", "--lib", "es2020,dom", str(Path(work) / "node" / "oa" / "index.d.ts")], capture_output=True, text=True)
-            self.assertEqual(declarations.returncode, 0, declarations.stdout[-1500:])
+            assert_generated_packages_type_check(self, work)
 
 
 class MalformedSchemas(unittest.TestCase):
@@ -148,18 +154,16 @@ class GeneratedCodeTypeChecks(unittest.TestCase):
         schema["errors"] = []
         with tempfile.TemporaryDirectory() as work:
             generate_with_digest(schema, work)
-            result = subprocess.run(
-                [sys.executable, "-m", "mypy", "--strict", "--no-incremental", "--python-executable", sys.executable, str(Path(work) / "python" / "oa")],
-                capture_output=True,
-                text=True,
-            )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            assert_generated_packages_type_check(self, work)
 
 
 class GeneratedCodeParses(unittest.TestCase):
+    """Every schema checked here yields output that parses, passes node --check and type-checks."""
+
     def check(self, schema):
         with tempfile.TemporaryDirectory() as work:
             generate_with_digest(schema, work)
+            assert_generated_packages_type_check(self, work)
             ast.parse((Path(work) / "python" / "oa" / "__init__.py").read_text(encoding="utf-8"))
             if shutil.which("node") is None:
                 raise AssertionError("node is required to syntax-check the JavaScript facades")
@@ -176,7 +180,7 @@ class GeneratedCodeParses(unittest.TestCase):
         self.check(schema_with(operation("scale", [("a", "i64")], op_id=100), operation("scale_bytes", [("a", "i64")], op_id=101)))
 
     def test_parameters_named_like_a_generated_local(self):
-        self.check(schema_with(operation("local", [("response", "i64"), ("frame", "i64")])))
+        self.check(schema_with(operation("local", [("response", "i64"), ("frame", "i64"), ("value", "i64")])))
 
     def test_every_generated_javascript_function_checks_its_argument_count(self):
         with tempfile.TemporaryDirectory() as work:
@@ -198,7 +202,7 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
             self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
 
     def test_an_operation_named_like_a_template_function(self):
-        for name in ("call", "fail", "array", "struct", "rawCall", "load", "backend", "errorNames", "Writer", "readInt64", "then"):
+        for name in ("call", "fail", "array", "struct", "rawCall", "load", "backend", "errorNames", "Writer", "readInt64", "then", "rawLength", "exactCall"):
             with self.subTest(name=name):
                 self.rejected(schema_with(operation(name, [("a", "i64")])))
 
