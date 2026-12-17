@@ -241,7 +241,7 @@ def stale_native_and_unknown_backend(dist):
         "const fs = require('fs'); const path = require('path');"
         "const source = fs.readFileSync(path.join(process.argv[1], 'index.js'), 'utf8');"
         "const digest = BigInt(/SCHEMA_DIGEST = (-?\\d+)n/.exec(source)[1]) + BigInt(process.argv[2]);"
-        "const answer = Buffer.alloc(10); answer[1] = 3; answer.writeBigInt64LE(digest, 2);"
+        "const answer = Buffer.alloc(10); answer[1] = 3; new DataView(answer.buffer, answer.byteOffset, 10).setBigInt64(2, digest, true);"
         "require.extensions['.node'] = (module) => { module.exports = { call(op, payload, out) { out.set(answer); return answer.length; } }; };"
     )
     stale = subprocess.run(["node", "-e", stub + "require(process.argv[1]);", package, "1"], capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "OA_BACKEND"})
