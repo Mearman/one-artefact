@@ -23,6 +23,8 @@ Tag 9 is the packed form of a list of floats. A facade uses it for a `list<f64>`
 
 A map keeps its entries in insertion order, which keeps encoding deterministic.
 
+The JavaScript facades write `undefined`, and a hole in an array, as null, since JavaScript has both and the wire format has one absent value; the Python facade has no such value.
+
 ## Requests and responses
 
 A request is an encoded list of arguments, sent with an operation identifier from `schema/api.json`. A response is one status byte followed by an encoded value. Status `0` carries the result. Status `1` carries a two-element list of an error code and a message; the codes are the `errors` table in the schema.

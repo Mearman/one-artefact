@@ -368,8 +368,11 @@ function badResult() {
 }
 
 function fail(response) {
+  if (response[0] !== 1) refuse(1, 'unknown status byte');
   const value = result(response);
   if (!Array.isArray(value) || value.length !== 2 || typeof value[0] !== 'bigint' || typeof value[1] !== 'string') refuse(1, 'malformed error response');
+  // An error code is a small number the schema defines; one a JavaScript number could not hold exactly is refused, as the Python facade refuses it.
+  if (value[0] <= -(2n ** 53n) || value[0] >= 2n ** 53n) refuse(1, 'error code out of range');
   const Class = CLASSES[Number(value[0])] || OaError;
   throw new Class(Number(value[0]), value[1]);
 }

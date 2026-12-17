@@ -53,7 +53,7 @@ The two backends are compared against each other in the next section and not by 
 
 ### Native against wasm, in one process
 
-`bench/compare_backends.js` loads both backends side by side and times each pair of calls back to back, so a figure is the cost on wasm divided by the cost on native for the same call. It is the median over the rounds (their number is `ROUNDS` in the script) of the ratio within a round; the range is the spread between rounds.
+`bench/compare_backends.js` loads both backends side by side and times each pair of calls back to back, so a figure is the cost on wasm divided by the cost on native for the same call. It is the median over the rounds (their number is `ROUNDS` in the script) of the ratio within a round; the range is the spread between rounds. The order of the two timings alternates every round, and the script prints, beside each row, the same call on the same backend timed twice: for two identical backends that figure is the method's own noise, so a row only separates the backends where its ratio stands clear of it.
 
 | Call | Wasm cost over native cost | Range between rounds |
 | --- | --- | --- |

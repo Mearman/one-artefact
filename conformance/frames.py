@@ -173,6 +173,18 @@ def corpus():
     # A list counts as one value and each item as another, so a list of 2^22 - 1 nulls holds exactly the value limit, which is decoded, and one more item is past it.
     for items in ((1 << 22) - 1, 1 << 22, (1 << 22) + 1):
         frames.append((4, bytes([7]) + struct.pack("<I", items) + bytes(items)))
+    # A large input for each operation, so a backend that differs only above a size (a chunked loop, a 32-bit length) is compared on it, and a packed list holding a non-canonical NaN and a negative NaN, which every backend must write back as the same bytes.
+    big = bytearray()
+    encode(("list", [("bytes", bytes((i * 7) & 255 for i in range(1 << 20)))]), big)
+    frames.append((3, bytes(big)))
+    mixed = [struct.unpack("<Q", struct.pack("<d", ((i % 7) + 1) * 2.0 ** ((i % 61) - 30)))[0] for i in range(10000)]
+    big = bytearray()
+    encode(("list", [("floats", mixed)]), big)
+    frames.append((1, bytes(big)))
+    big = bytearray()
+    encode(("list", [("list", [("str", "ab%d" % i) for i in range(100000)])]), big)
+    frames.append((2, bytes(big)))
+    frames.append((4, bytes.fromhex("0701000000" "09" "02000000" "010000000000f87f" "000000000000f8ff")))
     # Each counted value at the edge of its bound: the count that exactly fits the remaining bytes and the count one past it, for a list, a map and packed floats.
     frames.append((4, bytes([7]) + struct.pack("<I", 3) + bytes(3)))
     frames.append((4, bytes([7]) + struct.pack("<I", 4) + bytes(3)))

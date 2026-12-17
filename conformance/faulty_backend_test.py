@@ -13,7 +13,29 @@ import oa  # noqa: E402
 OK = b"\x00\x03" + struct.pack("<q", 5)
 ERROR = b"\x01\x07\x02\x00\x00\x00\x03" + struct.pack("<q", 3) + b"\x05\x03\x00\x00\x00abc"
 
+def error(value):
+    return b"\x01" + value
+
+
+def int64(n):
+    return b"\x03" + struct.pack("<q", n)
+
+
+def text(s):
+    raw = s.encode()
+    return b"\x05" + struct.pack("<I", len(raw)) + raw
+
+
+def pair(first, second):
+    return b"\x07" + struct.pack("<I", 2) + first + second
+
+
 CASES = [
+    ("a status byte alone", b"\x00"),
+    ("an unknown status byte", b"\x02" + pair(int64(3), text("abc"))),
+    ("an error response whose message is bytes", error(pair(int64(3), b"\x06\x03\x00\x00\x00abc"))),
+    ("an error response whose code is a string", error(pair(text("x"), text("abc")))),
+    ("an error response whose code is past 2^53", error(pair(int64((1 << 53) + 1), text("abc")))),
     ("a truncated response", b"\x00\x03\x05"),
     ("a response with trailing bytes", OK + b"\x00"),
     ("a response of another type", b"\x00\x05" + bytes(8)),

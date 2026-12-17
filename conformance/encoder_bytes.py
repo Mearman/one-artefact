@@ -1,6 +1,6 @@
 """Prints, for each typed call of conformance/cases.json, the bytes the Python facade sends to the backend, or `none` when it refuses the call before sending.
 
-Usage: encoder_bytes.py <package dir> The same lines as encoder_bytes.js prints for the Node facade; encoder_parity.py compares them.
+Usage: encoder_bytes.py <package dir> [cases file] The same lines as encoder_bytes.js prints for the Node facade; encoder_parity.py compares them.
 """
 import json
 import sys
@@ -21,7 +21,7 @@ def stand_in(op, payload):
 
 
 oa._native_call = stand_in
-for case in json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]:
+for case in json.loads(Path(sys.argv[2] if len(sys.argv) > 2 else HERE / "cases.json").read_text(encoding="utf-8"))["cases"]:
     if "op" not in case:
         continue
     del sent[:]

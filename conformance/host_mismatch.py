@@ -77,7 +77,8 @@ def raw_call_arguments(dist):
         "}"
         # The exported decoder refuses what the core's decoder refuses: an error status, a repeated map key and invalid UTF-8.
         "const refuses = (bytes, what) => { let r = false; try { oa.decodeResponse(new Uint8Array(bytes)); } catch (e) { r = true; } if (!r) throw new Error('decodeResponse accepted ' + what); };"
-        "refuses([1, 7, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0], 'an error status');"
+        "refuses([1, 7, 2, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 5, 1, 0, 0, 0, 97], 'a complete error response');"
+        "refuses([1, 7, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0], 'a truncated error response');"
         "refuses([0, 8, 2, 0, 0, 0, 1, 0, 0, 0, 97, 3, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 97, 3, 2, 0, 0, 0, 0, 0, 0, 0], 'a repeated map key');"
         "refuses([0, 5, 1, 0, 0, 0, 128], 'invalid UTF-8 in a string');"
         "refuses([0, 8, 1, 0, 0, 0, 1, 0, 0, 0, 128, 3, 0, 0, 0, 0, 0, 0, 0, 0], 'invalid UTF-8 in a map key');"
