@@ -48,8 +48,8 @@ class OaError(Exception):
         self.code = code
 
     def __reduce__(self) -> Tuple[Any, ...]:
-        # The constructor takes two arguments but `args` holds one, so the default would rebuild the error from the message alone; this keeps copy and pickle (a process pool re-raises an error through them) working.
-        return (type(self), (self.code, str(self)))
+        # The constructor takes two arguments but `args` holds one, so the default would rebuild the error from the message alone; this rebuilds it from the code and message and restores its instance dictionary (the notes and attributes a caller added), as an ordinary exception keeps them through copy and pickle, which a process pool re-raises an error through.
+        return (type(self), (self.code, str(self)), self.__dict__)
 
 
 @@ERROR_CLASSES@@
@@ -224,7 +224,7 @@ def _text(raw: bytes) -> str:
 
 
 # The decoders mirror the core's: the same nesting and value limits, bounds checked before anything is read, and a refusal is always a Malformed or Limit error of the schema and never a host error, so every decoder answers every input in the same way.
-def _dec(data: bytes, pos: int, depth: int, budget: "list[int]") -> "tuple[Any, int]":
+def _dec(data: bytes, pos: int, depth: int, budget: List[int]) -> Tuple[Any, int]:
     if depth > _MAX_DEPTH:
         raise _refuse(5, "nesting too deep")
     budget[0] += 1

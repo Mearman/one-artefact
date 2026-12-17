@@ -58,9 +58,11 @@ def main():
             for response in WRONG[label]:
                 run(label + " answered with another type", call, response, "Malformed")
         # An error survives copy and pickle with its class, code and message, which a process pool needs to re-raise it in the parent.
-        for error in (oa.Domain(4, "overflow"), oa.OaError(99, "unknown code")):
+        annotated = oa.Domain(4, "overflow")
+        annotated.row = 7
+        for error in (oa.Domain(4, "overflow"), oa.OaError(99, "unknown code"), annotated):
             for label, clone in (("copy", copy.copy(error)), ("deepcopy", copy.deepcopy(error)), ("pickle", pickle.loads(pickle.dumps(error)))):
-                if (type(clone), clone.code, str(clone)) != (type(error), error.code, str(error)):
+                if (type(clone), clone.code, str(clone), vars(clone)) != (type(error), error.code, str(error), vars(error)):
                     failures += 1
                     print("FAIL python %s of %s: got %r" % (label, type(error).__name__, (type(clone).__name__, clone.code, str(clone))))
         node = subprocess.run(["node", str(HERE / "result_types_test.js"), str(dist / "node" / "oa"), json.dumps({"ok": {"bytes_back": BYTES_OK.hex(), "strings_back": LIST_OK.hex()}, "wrong": {k: [r.hex() for r in v] for k, v in WRONG.items()}})], capture_output=True, text=True)
