@@ -35,6 +35,7 @@ CASES = [
     ("an unknown status byte", b"\x02" + pair(int64(3), text("abc"))),
     ("an error response whose message is bytes", error(pair(int64(3), b"\x06\x03\x00\x00\x00abc"))),
     ("an error response whose code is a string", error(pair(text("x"), text("abc")))),
+    ("an error response whose code is exactly 2^53", error(pair(int64(1 << 53), text("abc")))),
     ("an error response whose code is past 2^53", error(pair(int64((1 << 53) + 1), text("abc")))),
     ("a truncated response", b"\x00\x03\x05"),
     ("a response with trailing bytes", OK + b"\x00"),
