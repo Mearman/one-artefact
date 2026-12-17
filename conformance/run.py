@@ -231,6 +231,14 @@ def main():
     if oa.concat(LyingList(["z"])) != "abc":
         failures += 1
         print("FAIL a list whose iteration disagrees with its length was not encoded consistently")
+    # Text is not a byte string, as in the JavaScript facades.
+    for label, text in (("a string", "ab"), ("a list of integers", [97, 98])):
+        try:
+            oa.checksum(text)
+            failures += 1
+            print("FAIL " + label + " was accepted as bytes")
+        except TypeError:
+            pass
     # A view with a stride is a byte string once copied contiguous, and a view of signed bytes is not one.
     if oa.checksum(memoryview(b"abcd")[::2]) != oa.checksum(b"ac"):
         failures += 1

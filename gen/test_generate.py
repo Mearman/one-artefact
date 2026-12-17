@@ -148,6 +148,47 @@ class MalformedSchemas(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
 
 
+class UnusableSchemaFiles(unittest.TestCase):
+    """Whatever is wrong with the schema file, the command line says so in one line, writes nothing and prints no traceback."""
+
+    def run_generator(self, schema_path, out_path):
+        return subprocess.run([sys.executable, str(HERE / "generate.py"), str(schema_path), str(out_path)], capture_output=True, text=True)
+
+    def test_each_unusable_file_is_refused_by_name(self):
+        cases = {
+            "nests deeper than the JSON parser can follow": (b"[" * 200000 + b"]" * 200000, "nests JSON values too deeply"),
+            "is not UTF-8": (b"\xff\xfe{}", "not valid JSON"),
+            "is empty": (b"", "not valid JSON"),
+        }
+        for label, (content, fragment) in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as work:
+                source = Path(work) / "schema.json"
+                source.write_bytes(content)
+                result = self.run_generator(source, Path(work) / "out")
+                self.assertEqual(result.returncode, 1, result.stderr[-300:])
+                self.assertIn(fragment, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse((Path(work) / "out").exists(), "nothing is written")
+
+    def test_a_missing_schema_file_is_refused_by_name(self):
+        with tempfile.TemporaryDirectory() as work:
+            result = self.run_generator(Path(work) / "absent.json", Path(work) / "out")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cannot read the schema file", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_an_output_path_that_cannot_be_created_is_refused_by_name(self):
+        with tempfile.TemporaryDirectory() as work:
+            blocker = Path(work) / "blocker"
+            blocker.write_text("a file where a directory is needed", encoding="utf-8")
+            source = Path(work) / "schema.json"
+            source.write_text(json.dumps(BASE), encoding="utf-8")
+            result = self.run_generator(source, blocker / "out")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cannot write the generated packages", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
 class GeneratedCodeTypeChecks(unittest.TestCase):
     def test_a_schema_with_no_errors_yields_a_facade_that_passes_mypy_strict(self):
         schema = copy.deepcopy(BASE)
