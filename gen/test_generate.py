@@ -36,6 +36,20 @@ def generate_with_digest(schema, out_dir):
     """Generates with the fingerprint of the schema's own JSON text, as the command line does with the file's text."""
     generate.generate(schema, out_dir, generate.schema_digest(json.dumps(schema).encode("utf-8")))
 
+class GeneratedCodeTypeChecks(unittest.TestCase):
+    def test_a_schema_with_no_errors_yields_a_facade_that_passes_mypy_strict(self):
+        schema = copy.deepcopy(BASE)
+        schema["errors"] = []
+        with tempfile.TemporaryDirectory() as work:
+            generate_with_digest(schema, work)
+            result = subprocess.run(
+                [sys.executable, "-m", "mypy", "--strict", "--no-incremental", "--python-executable", sys.executable, str(Path(work) / "python" / "oa")],
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 class GeneratedCodeParses(unittest.TestCase):
     def check(self, schema):
         with tempfile.TemporaryDirectory() as work:
@@ -103,7 +117,7 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
                 self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
 
     def test_documentation_with_a_control_character_or_a_surrogate(self):
-        for doc in ("has a nul \u0000 in it", "has a tab \t in it", "has a lone \ud800 surrogate"):
+        for doc in ("has a nul \u0000 in it", "has a tab \t in it", "has a lone \ud800 surrogate", "has a lone \udc00 surrogate", 7, None):
             with self.subTest(doc=doc):
                 self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
 

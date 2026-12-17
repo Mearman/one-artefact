@@ -126,12 +126,17 @@ def validate(schema):
     problems = []
 
     def check_name(kind, name):
-        if not IDENTIFIER.fullmatch(name):
+        if not isinstance(name, str):
+            problems.append("%s name %r is not a string" % (kind, name))
+        elif not IDENTIFIER.fullmatch(name):
             problems.append("%s %r is not a letter followed by letters, digits and underscores" % (kind, name))
         elif name in reserved:
             problems.append("%s %r is reserved by a language or by the generated facades" % (kind, name))
 
     def check_doc(kind, name, doc):
+        if not isinstance(doc, str):
+            problems.append("the documentation of %s %r is not a string" % (kind, name))
+            return
         # A double quote could end a docstring early (a doc ending in one makes four quotes), and a placeholder in a doc would be substituted again when the templates are filled.
         for bad in ('"', "*/", "\\", "\n", "\r", "@@"):
             if bad in doc:
@@ -160,7 +165,7 @@ def validate(schema):
     if len({op["id"] for op in schema["operations"]}) != len(schema["operations"]):
         problems.append("two operations share an id")
     for op in schema["operations"]:
-        # A signed 32-bit range, the narrowest an adapter reads: Python's `int` conversion and Node's unsigned 32-bit read would otherwise disagree about larger values.
+        # An integer in 0..=0x7fffffff, the range every adapter accepts, without the last value, which is the reserved schema digest operation.
         if not isinstance(op["id"], int) or isinstance(op["id"], bool) or not 0 <= op["id"] < SCHEMA_DIGEST_OP:
             problems.append("operation %r has an id outside 0 to 2^31 - 2, the last being reserved for the schema digest" % op["name"])
     for op in schema["operations"]:

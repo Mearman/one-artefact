@@ -34,6 +34,13 @@ for record in docs/decisions/*.md; do
   grep -q '^## Rejected alternatives' "$record" || { note "gate: $record has no Rejected alternatives section"; fail=1; }
 done
 
+# The workflow is where R5 and R6 are enforced, so the gate checks that it still names every engine and the oldest version pair.
+for needle in 'OA_BROWSERS=chromium firefox webkit' 'windows-latest' 'macos-latest' "node: '10.4.0'" '--expect-refusal'; do
+  if ! grep -q -F -e "$needle" .github/workflows/ci.yml; then
+    note "gate: the CI workflow no longer contains: $needle"
+    fail=1
+  fi
+done
 if [ "$fail" -ne 0 ]; then
   note "gate: FAILED"
   exit 1

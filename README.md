@@ -14,7 +14,9 @@ Library authors who ship a native-speed core to more than one language ecosystem
 - Python 3.8 or later, and Node 10.4 or later (the first release with `BigInt`), to run the built packages
 - [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
 - [TypeScript](https://www.typescriptlang.org/) on the path (`tsc`), which the gate uses to compile the generated declarations: `npm install --global typescript`
-- [mypy](https://mypy-lang.org/) on the path, which the gate runs in strict mode over the generated Python facade: `pip install mypy`
+- [mypy](https://mypy-lang.org/) installed for the same `python3` the gate runs, which runs it in strict mode over the generated Python facade: `python3 -m pip install mypy`
+- `rustfmt` and `clippy`, which the gate runs: `rustup component add rustfmt clippy`
+- Optional, for the browser conformance step: [Playwright](https://playwright.dev) with its engines (`npm install --global playwright`, then `playwright install chromium firefox webkit`), used only when `OA_BROWSERS` names the engines to run
 - A C compiler (`cc`, `gcc` or `clang`), which `experiments/link_time.py` uses to build its probe
 - Git, because the gate lists the tracked files, so it runs only in a checkout
 - A Node recent enough to run every check of the gate: 20 or later, the version the gate job uses (an older Node fails the gate at the first check it cannot run; the version matrix runs the rest of the checks on the older versions)
