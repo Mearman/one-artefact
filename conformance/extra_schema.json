@@ -96,6 +96,30 @@
         }
       ],
       "result": "f64"
+    },
+    {
+      "id": 5,
+      "name": "bytes_back",
+      "doc": "Bytes in, bytes out: the result type the shipped schema never returns.",
+      "params": [
+        {
+          "name": "data",
+          "type": "bytes"
+        }
+      ],
+      "result": "bytes"
+    },
+    {
+      "id": 6,
+      "name": "strings_back",
+      "doc": "A list of strings in and out: a list result the shipped schema never returns.",
+      "params": [
+        {
+          "name": "items",
+          "type": "list<string>"
+        }
+      ],
+      "result": "list<string>"
     }
   ]
 }

@@ -11,7 +11,7 @@ pub const SCHEMA: &str = include_str!("../../../schema/api.json");
 /// The identifier of the reserved operation that answers with [`SCHEMA_DIGEST`]. It is the largest identifier an adapter reads, and a schema may not use it.
 pub const SCHEMA_DIGEST_OP: u32 = 0x7fff_ffff;
 
-/// A 64-bit FNV-1a fingerprint of the schema text this core was built from, as the signed integer the reserved operation returns. A facade is generated with the fingerprint of its own schema and compares the two when it loads a backend, so a native or wasm file from another build is refused at once, not by its first wrong answer.
+/// A 64-bit FNV-1a fingerprint of the bytes of the schema file this core was built from, as the signed integer the reserved operation returns. A facade is generated with the fingerprint of its own schema and compares the two when it loads a backend, so a native or wasm file from another build is refused at once, not by its first wrong answer.
 pub const SCHEMA_DIGEST: i64 = fingerprint(SCHEMA.as_bytes()) as i64;
 
 const fn fingerprint(bytes: &[u8]) -> u64 {

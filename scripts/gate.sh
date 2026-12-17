@@ -82,6 +82,9 @@ else
   printf 'gate: browser conformance not run (set OA_BROWSERS to the engines to run)\n'
 fi
 
+# The lowered module compiles here; whether the compiler's own output does depends on the engine, which the version matrix pins.
+node experiments/unlowered_wasm.js dist/unlowered/oa_wasm.wasm dist/node/oa/oa.wasm
+
 # Requirement R4: a new operation needs an edit to the schema and the core only.
 "$py" scripts/check_add_operation.py
 
@@ -91,6 +94,7 @@ sh conformance/parity.sh "$py" dist
 "$py" conformance/encoder_parity.py dist
 node conformance/integer_path_test.js dist/node/oa
 "$py" conformance/faulty_backend_test.py dist
+"$py" conformance/result_types_test.py
 
 # The wasm adapter reads addresses above 2 GiB as unsigned, and a file in the wrong host or an unusable native file fails safely (requirement R9).
 node conformance/wasm_caller_test.js

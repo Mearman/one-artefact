@@ -217,7 +217,7 @@ def js_integer_function(op, params, names):
 
 
 def generate(schema, out_dir, digest):
-    """Writes the three facades. `digest` is the fingerprint of the schema text, from schema_digest, which each facade compares with the backend it loads."""
+    """Writes the three facades. `digest` is the fingerprint of the schema file's bytes, from schema_digest, which each facade compares with the backend it loads."""
     validate(schema)
     errors = schema["errors"]
     operations = schema["operations"]

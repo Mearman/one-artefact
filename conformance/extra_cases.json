@@ -346,6 +346,49 @@
    "args": [
     true
    ]
+  },
+  {
+   "name": "bytes_back 0",
+   "op": "bytes_back",
+   "args": [
+    {
+     "b": "0102"
+    }
+   ]
+  },
+  {
+   "name": "bytes_back 1",
+   "op": "bytes_back",
+   "args": [
+    {
+     "b": ""
+    }
+   ]
+  },
+  {
+   "name": "strings_back 0",
+   "op": "strings_back",
+   "args": [
+    {
+     "l": [
+      {
+       "s": "a"
+      },
+      {
+       "s": "bc"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "strings_back 1",
+   "op": "strings_back",
+   "args": [
+    {
+     "l": []
+    }
+   ]
   }
  ]
 }

@@ -37,7 +37,7 @@ let rawLength = 0;
 const native = loadNative();
 if (native !== undefined) {
   backend = 'native';
-  // The native module writes the response into this caller-owned buffer, so a call allocates nothing. A longer response comes back as an ArrayBuffer.
+  // The native module writes the response into this caller-owned buffer, so the call makes no JavaScript allocation for the response. A longer response comes back as an ArrayBuffer.
   const out = new Uint8Array(65536);
   const outView = new DataView(out.buffer);
   // rawCall returns an array whose first bytes are the response and may be followed by stale bytes of an earlier one; exactCall returns a copy of exactly the response.

@@ -96,6 +96,12 @@ jobs:
       - name: failure injection
         shell: bash
         run: python conformance/host_mismatch.py dist
+      - name: the lowering is needed on the oldest engines
+        shell: bash
+        run: |
+          flag=""
+          if [ "${{ matrix.node }}" = "10.4.0" ] || [ "${{ matrix.node }}" = "14" ]; then flag="--expect-refusal"; fi
+          node experiments/unlowered_wasm.js dist/unlowered/oa_wasm.wasm dist/node/oa/oa.wasm $flag
       - name: decoders and encoders agree on this version pair
         shell: bash
         run: |
@@ -103,15 +109,30 @@ jobs:
           python conformance/encoder_parity.py dist
           node conformance/integer_path_test.js dist/node/oa
           python conformance/faulty_backend_test.py dist
+          python conformance/result_types_test.py
+
+  # The declared minimum Rust version builds the crates, so the declaration is a checked claim.
+  msrv:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: read the declared version
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      - run: cargo check --workspace --locked
 
   # The one status to require: it fails unless the gate on every operating system and every version pair passed. A required check on the jobs above alone would let a failing pair through.
   decision:
     name: decision
     if: always()
-    needs: [gate, compatibility]
+    needs: [gate, compatibility, msrv]
     runs-on: ubuntu-22.04
     steps:
       - name: every job passed
         run: |
           test "${{ needs.gate.result }}" = success
           test "${{ needs.compatibility.result }}" = success
+          test "${{ needs.msrv.result }}" = success

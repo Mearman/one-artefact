@@ -64,6 +64,9 @@ def main():
         DIST / "node" / "oa" / "oa.wasm",
     )
     shutil.copyfile(DIST / "node" / "oa" / "oa.wasm", DIST / "web" / "oa" / "oa.wasm")
+    # The compiler's own output, kept beside the packages (not inside one) so the lowering's purpose can be shown on the oldest engines.
+    (DIST / "unlowered").mkdir()
+    shutil.copyfile(target_directory() / "wasm32-unknown-unknown" / "release" / "oa_wasm.wasm", DIST / "unlowered" / "oa_wasm.wasm")
     print("build: wrote dist/python/oa, dist/node/oa and dist/web/oa")
 
 

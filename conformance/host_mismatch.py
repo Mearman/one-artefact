@@ -158,9 +158,17 @@ def native_call_forms(dist):
         "const answers = (op) => { try { native.call(op, frame); return 'answered'; } catch (e) { return e.constructor.name; } };"
         "if (answers(0x7fffffff) !== 'answered') throw new Error('the largest identifier was refused');"
         "for (const bad of [2 ** 31, 2 ** 32, -1, 1.5, NaN, Infinity]) if (answers(bad) !== 'RangeError') throw new Error('identifier ' + bad + ' was not a RangeError: ' + answers(bad));"
-        "for (const bad of ['0', null, undefined, 1n, {}]) if (answers(bad) !== 'TypeError') throw new Error('identifier of another type was not a TypeError: ' + String(bad) + ' ' + answers(bad));"
+        "for (const bad of ['0', null, undefined, 1n, {}, true, false]) if (answers(bad) !== 'TypeError') throw new Error('identifier of another type was not a TypeError: ' + String(bad) + ' ' + answers(bad));"
     )
     subprocess.run(["node", "-e", range_probe, str((Path(dist) / "node" / "oa").resolve())], check=True)
+    # The call takes two arguments, or three with a caller-owned buffer, and nothing else.
+    count_probe = (
+        "const path = require('path'); const native = require(path.join(process.argv[1], '_oa_native.node')); const frame = Buffer.from([7, 0, 0, 0, 0]);"
+        "const refused = (...args) => { try { native.call(...args); return false; } catch (e) { return e instanceof TypeError; } };"
+        "if (!refused() || !refused(0) || !refused(0, frame, Buffer.alloc(64), 1)) throw new Error('the native call accepted a wrong number of arguments');"
+        "if (!refused(0, frame, 'not a buffer')) throw new Error('the native call accepted a third argument that is not a buffer');"
+    )
+    subprocess.run(["node", "-e", count_probe, str((Path(dist) / "node" / "oa").resolve())], check=True)
     python_probe = (
         "import importlib.util, sys, glob; sys.path.insert(0, sys.argv[1]); from oa import _oa_native as native; frame = bytes([7, 0, 0, 0, 0])\n"
         "def answers(op):\n"
@@ -171,8 +179,21 @@ def native_call_forms(dist):
         "assert answers(0x7fffffff) == 'answered', 'the largest identifier was refused'\n"
         "for bad in (2 ** 31, 2 ** 32, 2 ** 64, -1):\n"
         "    assert answers(bad) == 'OverflowError', (bad, answers(bad))\n"
-        "for bad in (1.5, float('nan'), '0', None):\n"
+        "for bad in (1.5, float('nan'), '0', None, True, False):\n"
         "    assert answers(bad) == 'TypeError', (bad, answers(bad))\n"
+        "def refused(*args, **kwargs):\n"
+        "    try:\n"
+        "        native.call(*args, **kwargs); return False\n"
+        "    except TypeError:\n"
+        "        return True\n"
+        "assert refused() and refused(0) and refused(0, frame, 1) and refused(op=0, payload=frame), 'the native call accepted a wrong argument list'\n"
+        "assert refused(0, 'not bytes') and refused(0, bytearray(frame)), 'the native call accepted a payload that is not bytes'\n"
+        # Each call must hand back every reference it took: a count that grows with the calls is a leak in the adapter.
+        "op = int('2147483647'); frame_ref = frame\n"
+        "for _ in range(10): native.call(op, frame)\n"
+        "before = (sys.getrefcount(op), sys.getrefcount(frame_ref))\n"
+        "for _ in range(1000): native.call(op, frame)\n"
+        "assert (sys.getrefcount(op), sys.getrefcount(frame_ref)) == before, 'the native call leaks a reference'\n"
     )
     subprocess.run([sys.executable, "-W", "error", "-c", python_probe, str((Path(dist) / "python").resolve())], check=True)
     print("host_mismatch: the raw native call carries the same bytes in all three forms and reads its identifier the same way in both hosts")

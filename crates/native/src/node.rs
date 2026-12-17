@@ -2,7 +2,7 @@
 //!
 //! Node-API is ABI-stable across Node releases, so the same compiled file serves every Node version that provides the functions resolved below.
 //!
-//! With two arguments the response is returned as a new Buffer. With a third argument, a caller-owned Buffer, the response is written into it and its length is returned as a number, so a call allocates nothing; a response longer than that buffer is returned as a new ArrayBuffer instead.
+//! With two arguments the response is returned as a new Buffer. With a third argument, a caller-owned Buffer, the response is written into it and its length is returned as a number, so the call makes no JavaScript allocation for the response; a response longer than that buffer is returned as a new ArrayBuffer instead.
 
 use crate::resolve;
 use std::ffi::{c_char, c_int, c_void, CStr};
