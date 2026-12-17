@@ -237,6 +237,41 @@ class UnusableSchemaFiles(unittest.TestCase):
                 if label == "a hard-linked file":
                     self.assertEqual((Path(work) / "shared.js").read_text(encoding="utf-8"), "shared")
 
+    @unittest.skipUnless(os.name == "posix", "pipes and sockets as files are a POSIX matter")
+    def test_a_pipe_or_a_socket_where_a_generated_file_goes_is_refused_without_writing_or_hanging(self):
+        import socket
+
+        def make_pipe(path):
+            os.mkfifo(str(path))
+
+        def make_socket(path):
+            # A socket path is limited to about a hundred bytes, so it is bound relative to its directory.
+            here = os.getcwd()
+            os.chdir(str(path.parent))
+            try:
+                listener = socket.socket(socket.AF_UNIX)
+                listener.bind(path.name)
+                return listener
+            finally:
+                os.chdir(here)
+
+        for label, make in (("a pipe", make_pipe), ("a socket", make_socket)):
+            with self.subTest(label), tempfile.TemporaryDirectory() as work:
+                out = Path(work) / "out"
+                (out / "node" / "oa").mkdir(parents=True)
+                kept = make(out / "node" / "oa" / "index.js")
+                source = Path(work) / "schema.json"
+                source.write_text(json.dumps(BASE), encoding="utf-8")
+                try:
+                    result = subprocess.run([sys.executable, str(HERE / "generate.py"), str(source), str(out)], capture_output=True, text=True, timeout=60)
+                finally:
+                    if kept is not None:
+                        kept.close()
+                self.assertEqual(result.returncode, 1, result.stderr[-300:])
+                self.assertIn("cannot write the generated packages", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(sorted(path.relative_to(out).as_posix() for path in out.rglob("*")), ["node", "node/oa", "node/oa/index.js"], "nothing else is written")
+
     @unittest.skipUnless(os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0, "directory permissions are enforced only for an ordinary POSIX user")
     def test_a_read_only_directory_from_an_earlier_run_is_refused_before_anything_is_written(self):
         with tempfile.TemporaryDirectory() as work:

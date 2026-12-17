@@ -93,6 +93,9 @@ fi
 
 # The lowered module compiles here; whether the compiler's own output does depends on the engine, which the version matrix pins.
 node experiments/unlowered_wasm.js dist/unlowered/oa_wasm.wasm dist/node/oa/oa.wasm
+# The modules for the per-pass check are produced here, where wasm-opt is, and compiled by the version-pair jobs on their own Node.
+node experiments/lowering_passes.js produce dist/unlowered/oa_wasm.wasm dist/lowering-passes
+node experiments/lowering_passes.js check dist/lowering-passes
 
 # Requirement R4: a new operation needs an edit to the schema and the core only.
 "$py" scripts/check_add_operation.py

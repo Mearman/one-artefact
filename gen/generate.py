@@ -433,7 +433,11 @@ def write_files(files, root):
                 break
             if part.is_symlink():
                 raise OSError(errno.ELOOP, "a symbolic link stands where a generated file or directory goes", str(part))
-        if path.is_file() and path.stat().st_nlink > 1:
+        if os.path.lexists(path) and not path.is_file():
+            # A pipe would block the write forever and a socket or device is not ours to overwrite; a directory is named separately below.
+            if not path.is_dir():
+                raise OSError(errno.EINVAL, "something other than a regular file stands where a generated file goes", str(path))
+        elif path.is_file() and path.stat().st_nlink > 1:
             raise OSError(errno.EMLINK, "the generated file has other hard links", str(path))
         if path.is_dir():
             raise IsADirectoryError(errno.EISDIR, "a directory stands where a generated file goes", str(path))

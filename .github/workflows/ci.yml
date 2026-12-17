@@ -109,6 +109,7 @@ jobs:
           flag=""
           if [ "${{ matrix.node }}" = "10.4.0" ] || [ "${{ matrix.node }}" = "14" ]; then flag="--expect-refusal"; fi
           node experiments/unlowered_wasm.js dist/unlowered/oa_wasm.wasm dist/node/oa/oa.wasm $flag
+          if [ "${{ matrix.node }}" = "10.4.0" ]; then node experiments/lowering_passes.js check dist/lowering-passes --expect-required memory-copy-fill,signext; fi
       - name: decoders and encoders agree on this version pair
         shell: bash
         run: |

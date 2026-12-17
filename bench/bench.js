@@ -73,6 +73,9 @@ report(`generated facade add (${backend})`, perCall(() => oa.add(xs[k & 1023], y
 function facadeVariant(patch, editSchema) {
   const root = path.resolve(__dirname, '..');
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-variant-'));
+  const built = path.resolve(process.argv[2]);
+  // The variant is a second entry file beside the built package, so it loads the same native and wasm files from the same directory and nothing that is loaded is ever copied or deleted: a loaded native addon cannot be deleted on Windows.
+  const variantFile = path.join(built, 'index.variant-' + variants++ + '.js');
   try {
     const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
     const code = [
@@ -86,16 +89,14 @@ function facadeVariant(patch, editSchema) {
       'generate.generate(schema, sys.argv[3], generate.schema_digest(text))',
     ].join('\n');
     childProcess.execFileSync(python, ['-c', code, path.join(root, 'gen'), path.join(root, 'schema', 'api.json'), path.join(work, 'generated')], { stdio: ['ignore', 'ignore', 'inherit'] });
-    const variantDir = path.join(work, 'oa');
-    fs.mkdirSync(variantDir);
-    const built = path.resolve(process.argv[2]);
-    for (const name of fs.readdirSync(built)) fs.copyFileSync(path.join(built, name), path.join(variantDir, name));
-    fs.copyFileSync(path.join(work, 'generated', 'node', 'oa', 'index.js'), path.join(variantDir, 'index.js'));
-    return require(variantDir);
+    fs.copyFileSync(path.join(work, 'generated', 'node', 'oa', 'index.js'), variantFile);
+    return require(variantFile);
   } finally {
+    fs.rmSync(variantFile, { force: true });
     fs.rmSync(work, { recursive: true, force: true });
   }
 }
+let variants = 0;
 
 // The design before the integer path was specialised: the same operation through the generic codec.
 const generic = facadeVariant('generate.is_integer_call = lambda params, result: False', '');
