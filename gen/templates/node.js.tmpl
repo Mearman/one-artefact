@@ -86,10 +86,11 @@ exports.errorNames = ERROR_NAMES;
 // Decodes the result of a raw call that succeeded, with the facade's own decoder.
 exports.decodeResponse = decodeSuccess;
 exports.rawCall = (op, payload) => {
+  // The identifier is refused first and as the native call refuses it: a value that is not a number is a TypeError, and a number that is not an integer in 0..=0x7fffffff a RangeError, so both backends and both argument orders agree.
+  if (typeof op !== 'number') throw new TypeError('operation identifier must be a number');
+  if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
   // Both backends must see the same kind of argument: the wasm adapter would accept a string or an array here and the native one would not.
   if (!isUint8Array(payload)) throw new TypeError('payload must be a Uint8Array');
-  // The native adapter would read the identifier modulo 2^32, so 2^32 would run operation 0.
-  if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
   // A snapshot, so a detached or out-of-bounds view fails as it does on the wasm backend, and a view over shared memory cannot change while the core reads it.
   return exactCall(op, new Uint8Array(payload));
 };

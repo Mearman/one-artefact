@@ -6,6 +6,7 @@ Usage: test_generate.py
 import ast
 import copy
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -132,6 +133,22 @@ class ErrorNamesThatBreakDeclarations(unittest.TestCase):
                     with self.assertRaises(SystemExit):
                         generate_with_digest(schema, work)
                     self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
+
+
+    def test_every_type_the_declarations_define_is_refused_as_an_error_name(self):
+        with tempfile.TemporaryDirectory() as work:
+            generate_with_digest(copy.deepcopy(BASE), work)
+            declared = set()
+            for declarations in Path(work).rglob("*.d.*ts"):
+                declared.update(re.findall(r"^export (?:type|interface|class) (\w+)", declarations.read_text(encoding="utf-8"), re.M))
+        self.assertTrue(declared, "the declarations define types")
+        for name in sorted(declared - {error["name"] for error in BASE["errors"]}):
+            with self.subTest(name=name):
+                schema = copy.deepcopy(BASE)
+                schema["errors"].append({"code": 9, "name": name, "doc": "Another."})
+                with tempfile.TemporaryDirectory() as work:
+                    with self.assertRaises(SystemExit):
+                        generate_with_digest(schema, work)
 
 
 class ErrorCodesAreIntegers(unittest.TestCase):

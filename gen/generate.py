@@ -107,7 +107,7 @@ def facade_export_names():
 
 
 # Names that would break the TypeScript declarations if an error class took them: the predefined types, and the globals the declarations name in a parameter or result type.
-TS_TYPE_NAMES = set("any never number string boolean object symbol bigint undefined unknown void null ArrayBuffer ArrayBufferView Uint8Array Response Request URL Promise Map Array Error".split())
+TS_TYPE_NAMES = set("any never number string boolean object symbol bigint undefined unknown void null ArrayBuffer ArrayBufferView Uint8Array Response Request URL Promise Map Array Error Value".split())
 
 
 def reserved_names():

@@ -100,6 +100,9 @@ def raw_call_arguments(dist):
         "} else { console.log('host_mismatch: skipped the detached view check on a Node without structuredClone; the gate jobs run it'); }"
         "for (const bad of [2 ** 31, 2 ** 32, -1]) { let ranged = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; } if (!ranged) throw new Error('rawCall accepted the identifier ' + bad); }"
         "if (oa.rawCall(0x7fffffff, new Uint8Array([7, 0, 0, 0, 0])).length === 0) throw new Error('rawCall refused the largest identifier');"
+        # A value that is not a number is a TypeError, as in the native call, and the identifier is read before the payload.
+        "for (const bad of ['0', null, true, 1n, {}, undefined]) { let refused = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { refused = e instanceof TypeError; } if (!refused) throw new Error('rawCall did not throw a TypeError for the identifier ' + String(bad)); }"
+        "let first = ''; try { oa.rawCall(2 ** 31, 'not bytes'); } catch (e) { first = e.constructor.name; } if (first !== 'RangeError') throw new Error('rawCall read the payload before the identifier: ' + first);"
     )
     for backend in ("native", "wasm"):
         subprocess.run(["node", "-e", probe, str((Path(dist) / "node" / "oa").resolve())], check=True, env={**os.environ, "OA_BACKEND": backend})
@@ -167,6 +170,8 @@ def native_call_forms(dist):
         "const refused = (...args) => { try { native.call(...args); return false; } catch (e) { return e instanceof TypeError; } };"
         "if (!refused() || !refused(0) || !refused(0, frame, Buffer.alloc(64), 1)) throw new Error('the native call accepted a wrong number of arguments');"
         "if (!refused(0, frame, 'not a buffer')) throw new Error('the native call accepted a third argument that is not a buffer');"
+        "if (!refused(0, new DataView(new ArrayBuffer(5)))) throw new Error('the native call accepted a DataView payload');"
+        "if (refused(0, new Uint8Array(frame)) || refused(0, new Int16Array(new Uint8Array(frame).buffer.slice(0, 4)))) throw new Error('the native call refused a typed array');"
     )
     subprocess.run(["node", "-e", count_probe, str((Path(dist) / "node" / "oa").resolve())], check=True)
     python_probe = (
@@ -218,6 +223,9 @@ def web_facade_without_fetch(dist):
         "if (!ranged) throw new Error('the browser rawCall accepted an identifier out of range');"
         "for (const bad of [2 ** 31, 2 ** 32, -1, 1.5, NaN]) { let refused = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { refused = e instanceof RangeError; } if (!refused) throw new Error('the browser rawCall accepted the identifier ' + bad); }"
         "if (oa.rawCall(0x7fffffff, new Uint8Array([7, 0, 0, 0, 0])).length === 0) throw new Error('the browser rawCall refused the largest identifier');"
+        "for (const bad of ['0', null, true, 1n, {}, undefined]) { let refused = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { refused = e instanceof TypeError; } if (!refused) throw new Error('the browser rawCall did not throw a TypeError for the identifier ' + String(bad)); }"
+        "let firstWeb = ''; try { oa.rawCall(2 ** 31, 'not bytes'); } catch (e) { firstWeb = e.constructor.name; } if (firstWeb !== 'RangeError') throw new Error('the browser rawCall read the payload before the identifier: ' + firstWeb);"
+        "for (const bad of ['abc', [7, 0, 0, 0, 0], new Float64Array(1)]) { let refused = false; try { oa.rawCall(4, bad); } catch (e) { refused = e instanceof TypeError; } if (!refused) throw new Error('the browser rawCall accepted a payload that is not a Uint8Array'); }"
         # The module's bytes as an ArrayBuffer from another realm, which `instanceof ArrayBuffer` refuses and `fetch` would read as a string.
         "const vm = await import('node:vm'); const foreign = vm.runInNewContext('new Uint8Array(bytes).buffer', { bytes: fs.readFileSync(process.argv[2]) });"
         "await oa.load(foreign);"
