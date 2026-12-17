@@ -38,7 +38,7 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         extra = Path(work) / "dist"
         schema_text = (HERE / "extra_schema.json").read_text(encoding="utf-8")
-        digest = generate.schema_digest(schema_text)
+        digest = generate.schema_digest(schema_text.encode("utf-8"))
         generate.generate(json.loads(schema_text), str(extra), digest)
         # The Python facade checks the native module's schema when it is imported, so a stand-in module that answers the reserved operation with this schema's fingerprint replaces the compiled one; the encoder check then replaces its calls.
         (extra / "python" / "oa" / "_oa_native.py").write_text(

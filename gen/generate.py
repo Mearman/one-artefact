@@ -61,10 +61,10 @@ JS_GLOBALS = set(
 SCHEMA_DIGEST_OP = 0x7FFFFFFF
 
 
-def schema_digest(schema_text):
-    """The 64-bit FNV-1a fingerprint of the schema text as a signed integer, which the core computes over the same bytes at build time."""
+def schema_digest(schema_bytes):
+    """The 64-bit FNV-1a fingerprint of the schema file's bytes as a signed integer, which the core computes over the same bytes at build time. It takes bytes, never text, because a checkout may translate line endings and the core hashes the file as it is on disk."""
     hash_ = 0xCBF29CE484222325
-    for byte in schema_text.encode("utf-8"):
+    for byte in schema_bytes:
         hash_ = ((hash_ ^ byte) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
     return hash_ - (1 << 64) if hash_ >= 1 << 63 else hash_
 
@@ -329,7 +329,7 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     schema = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    generate(schema, sys.argv[2], schema_digest(Path(sys.argv[1]).read_text(encoding="utf-8")))
+    generate(schema, sys.argv[2], schema_digest(Path(sys.argv[1]).read_bytes()))
 
 
 if __name__ == "__main__":
