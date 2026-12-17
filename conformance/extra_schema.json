@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "name": "oa",
+  "errors": [
+    {
+      "code": 1,
+      "name": "Malformed",
+      "doc": "The input bytes are not a valid encoded value."
+    },
+    {
+      "code": 2,
+      "name": "UnknownOperation",
+      "doc": "No operation has the given identifier."
+    },
+    {
+      "code": 3,
+      "name": "BadArguments",
+      "doc": "The arguments do not match the operation's parameters."
+    },
+    {
+      "code": 4,
+      "name": "Domain",
+      "doc": "The arguments are valid but the operation is undefined for them."
+    },
+    {
+      "code": 5,
+      "name": "Limit",
+      "doc": "The input exceeds a documented limit."
+    }
+  ],
+  "operations": [
+    {
+      "id": 0,
+      "name": "scale",
+      "doc": "A float and an integer, which together take the generic path.",
+      "params": [
+        {
+          "name": "x",
+          "type": "f64"
+        },
+        {
+          "name": "n",
+          "type": "i64"
+        }
+      ],
+      "result": "f64"
+    },
+    {
+      "id": 1,
+      "name": "ints",
+      "doc": "A list of integers.",
+      "params": [
+        {
+          "name": "xs",
+          "type": "list<i64>"
+        }
+      ],
+      "result": "i64"
+    },
+    {
+      "id": 2,
+      "name": "nested",
+      "doc": "A list of lists of floats.",
+      "params": [
+        {
+          "name": "xs",
+          "type": "list<list<f64>>"
+        }
+      ],
+      "result": "f64"
+    },
+    {
+      "id": 3,
+      "name": "chunks",
+      "doc": "A list of byte strings and a string.",
+      "params": [
+        {
+          "name": "parts",
+          "type": "list<bytes>"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        }
+      ],
+      "result": "any"
+    }
+  ]
+}

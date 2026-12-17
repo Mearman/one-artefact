@@ -39,17 +39,29 @@ function median(values) {
   return sorted[sorted.length >> 1];
 }
 
+// The order of the two timings alternates every round, so garbage left by one loop is paid by each backend in turn. The same call timed against itself gives the figure the method returns for two identical backends: a row whose wasm-over-native ratio does not stand clear of its own same-backend ratio cannot tell the backends apart.
 function pair(name, nativeCall, wasmCall, calls) {
   const ratios = [];
+  const same = [];
   for (let round = 0; round < ROUNDS; round++) {
-    const n = timeOf(nativeCall, calls);
-    const w = timeOf(wasmCall, calls);
+    let n;
+    let w;
+    if (round % 2 === 0) {
+      n = timeOf(nativeCall, calls);
+      w = timeOf(wasmCall, calls);
+    } else {
+      w = timeOf(wasmCall, calls);
+      n = timeOf(nativeCall, calls);
+    }
     ratios.push(w / n);
+    const first = timeOf(nativeCall, calls);
+    const second = timeOf(nativeCall, calls);
+    same.push(second / first);
   }
-  console.log(`${name.padEnd(46)} ${median(ratios).toFixed(2).padStart(7)} x  (range ${Math.min(...ratios).toFixed(2)} to ${Math.max(...ratios).toFixed(2)})`);
+  console.log(`${name.padEnd(46)} ${median(ratios).toFixed(2).padStart(7)} x  (range ${Math.min(...ratios).toFixed(2)} to ${Math.max(...ratios).toFixed(2)}; same backend twice ${median(same).toFixed(2)} x, range ${Math.min(...same).toFixed(2)} to ${Math.max(...same).toFixed(2)})`);
 }
 
-console.log('# wasm cost divided by native cost, one process, paired rounds');
+console.log('# wasm cost divided by native cost, one process, paired rounds in alternating order, each beside the same backend timed against itself');
 const xs = Array.from({ length: 1024 }, (_, i) => BigInt(i * 7919 + 1));
 const ys = Array.from({ length: 1024 }, (_, i) => BigInt(i * 104729 + 3));
 let k = 0;

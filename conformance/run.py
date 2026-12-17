@@ -31,6 +31,12 @@ def to_value(tagged):
         return {key: to_value(item) for key, item in body}
     if tag == "repeat_bytes":
         return bytes.fromhex(body["hex"]) * body["count"]
+    if tag == "repeat_string":
+        return body["s"] * body["count"]
+    if tag == "repeat_list":
+        return [to_value(body["item"]) for _ in range(body["count"])]
+    if tag == "mixed_floats":
+        return [((i % 7) + 1) * 2.0 ** ((i % 61) - 30) for i in range(body)]
     if tag == "range_ints":
         return list(range(body))
     if tag == "nested_map":

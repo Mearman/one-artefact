@@ -29,6 +29,9 @@
       case 'l': return body.map(toValue);
       case 'm': return new Map(body.map(function (pair) { return [pair[0], toValue(pair[1])]; }));
       case 'repeat_bytes': return fromHex(body.hex.repeat(body.count));
+      case 'repeat_string': return body.s.repeat(body.count);
+      case 'repeat_list': return Array.from({ length: body.count }, function () { return toValue(body.item); });
+      case 'mixed_floats': return Array.from({ length: body }, function (_, i) { return ((i % 7) + 1) * Math.pow(2, (i % 61) - 30); });
       case 'range_ints': return Array.from({ length: body }, function (_, i) { return BigInt(i); });
       case 'nested_map': { let value = new Map(); for (let i = 1; i < body; i++) value = new Map([['k', value]]); return value; }
       case 'nested': { let value = []; for (let i = 1; i < body; i++) value = [value]; return value; }
@@ -132,6 +135,11 @@
     if (JSON.stringify(toTagged(oa.echo(lyingMap))) !== JSON.stringify(toTagged(new Map([['x', 1n], ['y', 2n]])))) {
       failures.push('FAIL a Map whose iteration disagrees with its contents was not encoded consistently');
     }
+    // JavaScript has values Python has not: undefined and an array hole are written as null, as docs/wire-format.md says.
+    if (oa.echo(undefined) !== null) failures.push('FAIL undefined was not written as null');
+    // eslint-disable-next-line no-sparse-arrays
+    const holey = oa.echo([1n, , 2n]);
+    if (holey.length !== 3 || holey[0] !== 1n || holey[1] !== null || holey[2] !== 2n) failures.push('FAIL an array hole was not written as null');
     // A typed list is counted from the items written, and a typed byte parameter takes only a Uint8Array.
     class LyingList extends Array {
       get length() { return 1; }

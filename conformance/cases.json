@@ -1419,6 +1419,111 @@
      "b": "010203"
     }
    }
+  },
+  {
+   "name": "checksum of a megabyte",
+   "op": "checksum",
+   "args": [
+    {
+     "repeat_bytes": {
+      "hex": "0102030405060708",
+      "count": 131072
+     }
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-1886338564220640475"
+    }
+   }
+  },
+  {
+   "name": "sum of ten thousand floats of mixed magnitude",
+   "op": "sum_f64",
+   "args": [
+    {
+     "mixed_floats": 10000
+    }
+   ],
+   "expect": {
+    "ok": {
+     "f": 1398693511813.0286
+    }
+   }
+  },
+  {
+   "name": "concat past 64 KiB",
+   "op": "concat",
+   "args": [
+    {
+     "repeat_list": {
+      "item": {
+       "s": "ab"
+      },
+      "count": 40000
+     }
+    }
+   ],
+   "expect": {
+    "ok": {
+     "repeat_string": {
+      "s": "ab",
+      "count": 40000
+     }
+    }
+   }
+  },
+  {
+   "name": "echo the smallest integer past 64 bits upward",
+   "op": "echo",
+   "args": [
+    {
+     "i": "9223372036854775808"
+    }
+   ],
+   "expect": {
+    "rejected": "range"
+   }
+  },
+  {
+   "name": "echo the smallest integer past 64 bits downward",
+   "op": "echo",
+   "args": [
+    {
+     "i": "-9223372036854775809"
+    }
+   ],
+   "expect": {
+    "rejected": "range"
+   }
+  },
+  {
+   "name": "echo a list of two NaNs",
+   "op": "echo",
+   "args": [
+    {
+     "l": [
+      {
+       "f": "nan"
+      },
+      {
+       "f": "nan"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "ok": {
+     "l": [
+      {
+       "f": "nan"
+      },
+      {
+       "f": "nan"
+      }
+     ]
+    }
+   }
   }
  ]
 }

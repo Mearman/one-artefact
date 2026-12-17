@@ -21,7 +21,15 @@ function ok(value) {
   return response;
 }
 
+const int64 = (n) => { const b = Buffer.alloc(9); b[0] = 3; new DataView(b.buffer, b.byteOffset, 9).setBigInt64(1, n, true); return b; };
+const text = (s) => Buffer.concat([Buffer.from([5, s.length, 0, 0, 0]), Buffer.from(s)]);
+const pair = (first, second) => Buffer.concat([Buffer.from([7, 2, 0, 0, 0]), first, second]);
 const cases = [
+  ['a status byte alone', () => Buffer.from([0]), 'Malformed'],
+  ['an unknown status byte', () => Buffer.concat([Buffer.from([2]), pair(int64(3n), text('abc'))]), 'Malformed'],
+  ['an error response whose message is bytes', () => Buffer.concat([Buffer.from([1]), pair(int64(3n), Buffer.from([6, 3, 0, 0, 0, 97, 98, 99]))]), 'Malformed'],
+  ['an error response whose code is a string', () => Buffer.concat([Buffer.from([1]), pair(text('x'), text('abc'))]), 'Malformed'],
+  ['an error response whose code is past 2^53', () => Buffer.concat([Buffer.from([1]), pair(int64(2n ** 53n + 1n), text('abc'))]), 'Malformed'],
   ['a well-formed response', () => ok(5n), 5n],
   ['a truncated response', () => Buffer.from([0, 3, 5]), 'Malformed'],
   ['a response with trailing bytes', () => Buffer.concat([ok(5n), Buffer.from([0])]), 'Malformed'],
