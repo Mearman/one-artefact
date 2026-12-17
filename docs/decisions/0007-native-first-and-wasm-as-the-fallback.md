@@ -8,7 +8,7 @@ Requirements served: R2 (native speed), R5 (version reach), R6 (restricted hosts
 
 ## Evidence
 
-`bench/compare_backends.js` loads both backends in one process and times each pair of calls back to back ([measurements](../measurements.md)): the median cost of wasm over native is above 1 for every call it measures, widest for the large echoes and narrowest for the small ones. Some comparisons had rounds at or below 1, where wasm was as cheap as native or cheaper; for those the native advantage is within the spread, and for the facade `add` and the large echoes it is not. The measurements file holds the ratios.
+`bench/compare_backends.js` loads both backends in one process and times each pair of calls back to back ([measurements](../measurements.md)): in every run the median cost of wasm over native is above 1 for the facade `add`, the 64 KiB and 4 MiB echoes and the two float sums, widest for the large echoes. Some individual rounds of the float sums were at or below 1, where wasm was as cheap as native or cheaper, and the 1 KiB echo does not separate the backends (its median over rounds was at or below 1 in some runs); for those rows the native advantage is within the spread, and for the facade `add` and the large echoes it is not. The measurements file holds the ratios.
 
 For a call that moves almost no data the order depends on the facade's own costs more than on the backend: the facade reads integers through a reused scratch array and the Node response buffer is caller-owned ([decision 0006](0006-let-the-caller-own-the-response-buffer.md)), so what the comparison above measures is the backend crossing and not facade overhead.
 
