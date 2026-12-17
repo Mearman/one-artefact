@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
-      - name: install Binaryen
+      - name: install Binaryen and TypeScript
         run: npm install --global binaryen typescript
       - name: install mypy
         run: python -m pip install mypy
@@ -93,6 +93,11 @@ jobs:
       - name: byte parity of every backend on the frame corpus
         shell: bash
         run: sh conformance/parity.sh python dist
+      - name: the generated Python facade type-checks on this interpreter
+        shell: bash
+        run: |
+          python -m pip install mypy
+          python conformance/check_types.py dist
       - name: failure injection
         shell: bash
         env:

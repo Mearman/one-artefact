@@ -69,8 +69,8 @@ def shape_problems(schema):
             continue
         string_field(error, label, "name")
         string_field(error, label, "doc")
-        if "code" not in error:
-            problems.append("%s has no 'code'" % label)
+        if not isinstance(error.get("code"), int):
+            problems.append("%s has no integer 'code'" % label)
     for index, op in enumerate(schema["operations"]):
         label = "operations[%d]" % index
         if not isinstance(op, dict):
@@ -78,8 +78,8 @@ def shape_problems(schema):
             continue
         string_field(op, label, "name")
         string_field(op, label, "doc")
-        if "id" not in op:
-            problems.append("%s has no 'id'" % label)
+        if not isinstance(op.get("id"), int):
+            problems.append("%s has no integer 'id'" % label)
         reason = type_problem(op.get("result"))
         if reason:
             problems.append("%s result %s" % (label, reason))
