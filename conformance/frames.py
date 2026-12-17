@@ -176,6 +176,8 @@ def corpus():
     # A list counts as one value and each item as another, so a list of 2^22 - 1 nulls holds exactly the value limit, which is decoded, and one more item is past it.
     for items in ((1 << 22) - 1, 1 << 22, (1 << 22) + 1):
         frames.append((4, bytes([7]) + struct.pack("<I", items) + bytes(items)))
+    # A count one above the bytes that remain is malformed even where the value limit would answer first, and a count that fits is decoded.
+    frames.append((4, bytes([7]) + struct.pack("<I", (1 << 22) + 1) + bytes(1 << 22)))
     # A large input for each operation, so a backend that differs only above a size (a chunked loop, a 32-bit length) is compared on it, and a packed list holding a non-canonical NaN and a negative NaN, which every backend must write back as the same bytes.
     big = bytearray()
     encode(("list", [("bytes", bytes((i * 7) & 255 for i in range(1 << 20)))]), big)

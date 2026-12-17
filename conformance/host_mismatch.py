@@ -98,8 +98,8 @@ def raw_call_arguments(dist):
         "  let threw = false; try { oa.rawCall(4, detached); } catch (e) { threw = e instanceof TypeError; }"
         "  if (!threw) throw new Error('rawCall did not throw a TypeError for a detached view');"
         "} else { console.log('host_mismatch: skipped the detached view check on a Node without structuredClone; the gate jobs run it'); }"
-        "let ranged = false; try { oa.rawCall(2 ** 32, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; }"
-        "if (!ranged) throw new Error('rawCall accepted an identifier out of range');"
+        "for (const bad of [2 ** 31, 2 ** 32, -1]) { let ranged = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; } if (!ranged) throw new Error('rawCall accepted the identifier ' + bad); }"
+        "if (oa.rawCall(0x7fffffff, new Uint8Array([7, 0, 0, 0, 0])).length === 0) throw new Error('rawCall refused the largest identifier');"
     )
     for backend in ("native", "wasm"):
         subprocess.run(["node", "-e", probe, str((Path(dist) / "node" / "oa").resolve())], check=True, env={**os.environ, "OA_BACKEND": backend})
@@ -142,12 +142,40 @@ def native_call_forms(dist):
         "  const fresh = Buffer.from(native.call(op, frame));"
         "  const big = Buffer.alloc(64); const length = native.call(op, frame, big);"
         "  if (typeof length !== 'number' || !fresh.equals(big.subarray(0, length))) throw new Error('caller-owned buffer differs for op ' + op);"
+        # A buffer exactly the response's length holds it, and one byte shorter does not.
+        "  const exact = Buffer.alloc(fresh.length); const exactLength = native.call(op, frame, exact);"
+        "  if (exactLength !== fresh.length || !fresh.equals(exact)) throw new Error('an exactly sized buffer was not used for op ' + op);"
+        "  const shorter = Buffer.alloc(fresh.length - 1); const shortResult = native.call(op, frame, shorter);"
+        "  if (typeof shortResult === 'number' || !fresh.equals(Buffer.from(shortResult))) throw new Error('a buffer one byte short was used for op ' + op);"
         "  const small = Buffer.alloc(1); const overflow = native.call(op, frame, small);"
         "  if (typeof overflow === 'number' || !fresh.equals(Buffer.from(overflow))) throw new Error('too-small buffer differs for op ' + op);"
         "}"
     )
     subprocess.run(["node", "-e", probe, str((Path(dist) / "node" / "oa").resolve())], check=True)
-    print("host_mismatch: the raw native call carries the same bytes in all three forms")
+    # The identifier is an integer in 0..=0x7fffffff in both hosts, and anything else is refused, never read modulo 2^32.
+    range_probe = (
+        "const path = require('path'); const native = require(path.join(process.argv[1], '_oa_native.node')); const frame = Buffer.from([7, 0, 0, 0, 0]);"
+        "const answers = (op) => { try { native.call(op, frame); return 'answered'; } catch (e) { return e.constructor.name; } };"
+        "if (answers(0x7fffffff) !== 'answered') throw new Error('the largest identifier was refused');"
+        "for (const bad of [2 ** 31, 2 ** 32, -1, 1.5, NaN, Infinity]) if (answers(bad) !== 'RangeError') throw new Error('identifier ' + bad + ' was not a RangeError: ' + answers(bad));"
+        "for (const bad of ['0', null, undefined, 1n, {}]) if (answers(bad) !== 'TypeError') throw new Error('identifier of another type was not a TypeError: ' + String(bad) + ' ' + answers(bad));"
+    )
+    subprocess.run(["node", "-e", range_probe, str((Path(dist) / "node" / "oa").resolve())], check=True)
+    python_probe = (
+        "import importlib.util, sys, glob; sys.path.insert(0, sys.argv[1]); from oa import _oa_native as native; frame = bytes([7, 0, 0, 0, 0])\n"
+        "def answers(op):\n"
+        "    try:\n"
+        "        native.call(op, frame); return 'answered'\n"
+        "    except Exception as e:\n"
+        "        return type(e).__name__\n"
+        "assert answers(0x7fffffff) == 'answered', 'the largest identifier was refused'\n"
+        "for bad in (2 ** 31, 2 ** 32, 2 ** 64, -1):\n"
+        "    assert answers(bad) == 'OverflowError', (bad, answers(bad))\n"
+        "for bad in (1.5, float('nan'), '0', None):\n"
+        "    assert answers(bad) == 'TypeError', (bad, answers(bad))\n"
+    )
+    subprocess.run([sys.executable, "-W", "error", "-c", python_probe, str((Path(dist) / "python").resolve())], check=True)
+    print("host_mismatch: the raw native call carries the same bytes in all three forms and reads its identifier the same way in both hosts")
 
 
 def web_facade_without_fetch(dist):
@@ -167,6 +195,8 @@ def web_facade_without_fetch(dist):
         # The raw call range-checks the identifier as the Node facade does, so the two refuse the same inputs.
         "let ranged = false; try { oa.rawCall(2 ** 31, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; }"
         "if (!ranged) throw new Error('the browser rawCall accepted an identifier out of range');"
+        "let atLimit = false; try { oa.rawCall(2 ** 31, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { atLimit = e instanceof RangeError; }"
+        "if (!atLimit) throw new Error('the browser rawCall accepted 2 ** 31');"
         # The module's bytes as an ArrayBuffer from another realm, which `instanceof ArrayBuffer` refuses and `fetch` would read as a string.
         "const vm = await import('node:vm'); const foreign = vm.runInNewContext('new Uint8Array(bytes).buffer', { bytes: fs.readFileSync(process.argv[2]) });"
         "await oa.load(foreign);"

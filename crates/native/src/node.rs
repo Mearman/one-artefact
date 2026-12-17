@@ -26,7 +26,7 @@ struct Api {
         *mut Value,
         *mut *mut c_void,
     ) -> c_int,
-    get_value_uint32: unsafe extern "C" fn(Env, Value, *mut u32) -> c_int,
+    get_value_double: unsafe extern "C" fn(Env, Value, *mut f64) -> c_int,
     get_buffer_info: unsafe extern "C" fn(Env, Value, *mut *mut c_void, *mut usize) -> c_int,
     is_typedarray: unsafe extern "C" fn(Env, Value, *mut bool) -> c_int,
     create_buffer_copy:
@@ -34,6 +34,7 @@ struct Api {
     create_uint32: unsafe extern "C" fn(Env, u32, *mut Value) -> c_int,
     create_arraybuffer: unsafe extern "C" fn(Env, usize, *mut *mut c_void, *mut Value) -> c_int,
     throw_type_error: unsafe extern "C" fn(Env, *const c_char, *const c_char) -> c_int,
+    throw_range_error: unsafe extern "C" fn(Env, *const c_char, *const c_char) -> c_int,
 }
 
 fn api() -> Option<&'static Api> {
@@ -43,13 +44,14 @@ fn api() -> Option<&'static Api> {
             create_function: resolve::function(c"napi_create_function")?,
             set_named_property: resolve::function(c"napi_set_named_property")?,
             get_cb_info: resolve::function(c"napi_get_cb_info")?,
-            get_value_uint32: resolve::function(c"napi_get_value_uint32")?,
+            get_value_double: resolve::function(c"napi_get_value_double")?,
             get_buffer_info: resolve::function(c"napi_get_buffer_info")?,
             is_typedarray: resolve::function(c"napi_is_typedarray")?,
             create_buffer_copy: resolve::function(c"napi_create_buffer_copy")?,
             create_uint32: resolve::function(c"napi_create_uint32")?,
             create_arraybuffer: resolve::function(c"napi_create_arraybuffer")?,
             throw_type_error: resolve::function(c"napi_throw_type_error")?,
+            throw_range_error: resolve::function(c"napi_throw_range_error")?,
         })
     })
     .as_ref()
@@ -101,10 +103,20 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
     {
         return usage();
     }
-    let mut op: u32 = 0;
-    if (api.get_value_uint32)(env, argv[0], &mut op) != OK {
+    // The operation identifier is an integer in 0..=0x7fffffff, the range the Python module and the facades accept: `napi_get_value_uint32` would read 2^32 as 0 and 1.5 as 1, so the number is read whole and refused when it is not such an integer. A value that is not a number is a TypeError.
+    let mut number: f64 = 0.0;
+    if (api.get_value_double)(env, argv[0], &mut number) != OK {
         return usage();
     }
+    if number.fract() != 0.0 || !(0.0..=f64::from(0x7fff_ffff_u32)).contains(&number) {
+        (api.throw_range_error)(
+            env,
+            std::ptr::null(),
+            c"operation identifier out of range".as_ptr(),
+        );
+        return null_mut();
+    }
+    let op = number as u32;
     let mut data: *mut c_void = null_mut();
     let mut length: usize = 0;
     if !buffer_info(api, env, argv[1], &mut data, &mut length) {
