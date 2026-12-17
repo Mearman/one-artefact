@@ -13,7 +13,16 @@ const quotient: bigint = node.divide(7n, 2n);
 const failure: Error = new node.OaError(1, 'x');
 const code: number = failure instanceof node.OaError ? failure.code : 0;
 const viaWeb: bigint = web.add(1n, 1n);
+const which: 'native' | 'wasm' = node.backend;
+const names: { [code: number]: string } = node.errorNames;
+const raw: Uint8Array = node.rawCall(4, bytes);
+const decoded: unknown = node.decodeResponse(raw);
+const rawViaWeb: Uint8Array = web.rawCall(4, bytes);
 
+// @ts-expect-error a request is bytes, not a string
+node.rawCall(4, 'text');
+// @ts-expect-error an identifier is a number
+web.rawCall('4', bytes);
 // @ts-expect-error a number is not a bigint
 node.add(1, 2n);
 // @ts-expect-error a string is not a list of strings

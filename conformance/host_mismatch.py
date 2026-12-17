@@ -16,6 +16,13 @@ import tempfile
 from pathlib import Path
 
 
+def skip(what):
+    """Skips a check that the Node in use cannot run, only where OA_ALLOW_SKIPS=1 says so (the version matrix); anywhere else a skipped check fails the run, so a passing gate means every check ran."""
+    if os.environ.get("OA_ALLOW_SKIPS") != "1":
+        raise SystemExit("host_mismatch: cannot run %s on this Node; use a newer Node, or set OA_ALLOW_SKIPS=1 to skip it where another job runs it" % what)
+    print("host_mismatch: skipped " + what)
+
+
 def wrong_host(dist):
     suffix = ".pyd" if sys.platform == "win32" else ".abi3.so"
     library = ctypes.CDLL(str(Path(dist) / "python" / "oa" / ("_oa_native" + suffix)))
@@ -97,7 +104,7 @@ def raw_call_arguments(dist):
         "  const detached = new Uint8Array(frame); structuredClone(detached.buffer, { transfer: [detached.buffer] });"
         "  let threw = false; try { oa.rawCall(4, detached); } catch (e) { threw = e instanceof TypeError; }"
         "  if (!threw) throw new Error('rawCall did not throw a TypeError for a detached view');"
-        "} else { console.log('host_mismatch: skipped the detached view check on a Node without structuredClone; the gate jobs run it'); }"
+        "} else if (process.env.OA_ALLOW_SKIPS === '1') { console.log('host_mismatch: skipped the detached view check on a Node without structuredClone'); } else { throw new Error('the detached view check needs structuredClone; set OA_ALLOW_SKIPS=1 to skip it on an old Node'); }"
         "for (const bad of [2 ** 31, 2 ** 32, -1]) { let ranged = false; try { oa.rawCall(bad, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; } if (!ranged) throw new Error('rawCall accepted the identifier ' + bad); }"
         "if (oa.rawCall(0x7fffffff, new Uint8Array([7, 0, 0, 0, 0])).length === 0) throw new Error('rawCall refused the largest identifier');"
         # A value that is not a number is a TypeError, as in the native call, and the identifier is read before the payload.
@@ -211,7 +218,7 @@ def web_facade_without_fetch(dist):
     version = subprocess.run(["node", "-p", "process.versions.node"], check=True, capture_output=True, text=True).stdout.strip()
     major, minor = (int(part) for part in version.split(".")[:2])
     if (major, minor) < (14, 8):
-        print("host_mismatch: skipped the browser facade check on Node %s, which has no top-level await in modules; the gate jobs run it" % version)
+        skip("the browser facade check on Node %s, which has no top-level await in modules" % version)
         return
     probe = (
         "delete globalThis.fetch; delete globalThis.Response; delete globalThis.Request;"
@@ -241,7 +248,7 @@ def web_facade_response_subclass(dist):
     version = subprocess.run(["node", "-p", "process.versions.node"], check=True, capture_output=True, text=True).stdout.strip()
     major = int(version.split(".")[0])
     if major < 18:
-        print("host_mismatch: skipped the Response subclass check on Node %s, which has no Response; the gate jobs run it" % version)
+        skip("the Response subclass check on Node %s, which has no Response" % version)
         return
     probe = (
         "const oa = await import(process.argv[1]);"
@@ -329,7 +336,7 @@ def resizable_view(dist):
     """A view that has fallen out of bounds over a resizable buffer is refused by the typed functions as a detached one is, and not written as empty bytes."""
     probe = (
         "const oa = require(process.argv[1]);"
-        "if (typeof ArrayBuffer.prototype.resize !== 'function') { console.log('host_mismatch: skipped the resizable buffer check on a Node with no resizable ArrayBuffer'); process.exit(0); }"
+        "if (typeof ArrayBuffer.prototype.resize !== 'function') { if (process.env.OA_ALLOW_SKIPS !== '1') throw new Error('the resizable buffer check needs a resizable ArrayBuffer; set OA_ALLOW_SKIPS=1 to skip it on an old Node'); console.log('host_mismatch: skipped the resizable buffer check on a Node with no resizable ArrayBuffer'); process.exit(0); }"
         "const ab = new ArrayBuffer(8, { maxByteLength: 16 }); const v = new Uint8Array(ab, 4, 4); ab.resize(2);"
         "for (const [label, call] of [['checksum', () => oa.checksum(v)], ['echo', () => oa.echo(v)]]) {"
         "  let refused = false; try { call(); } catch (e) { refused = e instanceof TypeError; }"

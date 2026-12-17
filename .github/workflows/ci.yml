@@ -95,6 +95,8 @@ jobs:
         run: sh conformance/parity.sh python dist
       - name: failure injection
         shell: bash
+        env:
+          OA_ALLOW_SKIPS: "1"
         run: python conformance/host_mismatch.py dist
       - name: the lowering is needed on the oldest engines
         shell: bash

@@ -93,7 +93,7 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
                 self.rejected(schema_with(operation("ok", [(name, "i64")])))
 
     def test_malformed_names(self):
-        for name in ("", "_private", "a-b", "1a", "a b", "a.b"):
+        for name in ("", "_private", "a-b", "1a", "a b", "a.b", "a\n", "probe\n"):
             with self.subTest(name=name):
                 self.rejected(schema_with(operation(name or "empty", [(name, "i64")])))
 

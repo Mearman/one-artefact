@@ -16,6 +16,8 @@ Library authors who ship a native-speed core to more than one language ecosystem
 - [TypeScript](https://www.typescriptlang.org/) on the path (`tsc`), which the gate uses to compile the generated declarations: `npm install --global typescript`
 - [mypy](https://mypy-lang.org/) on the path, which the gate runs in strict mode over the generated Python facade: `pip install mypy`
 - A C compiler (`cc`, `gcc` or `clang`), which `experiments/link_time.py` uses to build its probe
+- Git, because the gate lists the tracked files, so it runs only in a checkout
+- A Node recent enough to run every check of the gate: 20 or later, the version the gate job uses (an older Node fails the gate at the first check it cannot run; the version matrix runs the rest of the checks on the older versions)
 - A POSIX shell for `scripts/gate.sh` (Git Bash on Windows)
 - [`just`](https://github.com/casey/just), optional: the `justfile` names the commands below (`just build`, `just gate`, `just bench`, `just lint`, `just fmt`, `just test-generator`; `just` alone lists them). Each recipe is a short sequence of the commands the scripts and tools already take, so everything also runs without it. `just` is used rather than `make` because it runs the same on Windows, where `make` is not installed by default.
 

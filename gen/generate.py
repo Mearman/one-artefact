@@ -71,7 +71,7 @@ def schema_digest(schema_bytes):
     return hash_ - (1 << 64) if hash_ >= 1 << 63 else hash_
 
 
-IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
 def python_top_level_names(source):
@@ -126,7 +126,7 @@ def validate(schema):
     problems = []
 
     def check_name(kind, name):
-        if not IDENTIFIER.match(name):
+        if not IDENTIFIER.fullmatch(name):
             problems.append("%s %r is not a letter followed by letters, digits and underscores" % (kind, name))
         elif name in reserved:
             problems.append("%s %r is reserved by a language or by the generated facades" % (kind, name))
