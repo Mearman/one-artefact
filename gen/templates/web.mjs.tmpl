@@ -74,6 +74,7 @@ async function load(source = new URL('./oa.wasm', import.meta.url)) {
         : await WebAssembly.compile(await read.bytes(response));
   }
   const wasmCall = recoveringCaller(() => new WebAssembly.Instance(compiled, {}).exports);
+  if (!schemaMatches(wasmCall(SCHEMA_DIGEST_OP, SCHEMA_DIGEST_REQUEST))) throw new Error('oa: the wasm module was built from a different schema than this package was generated from');
   rawCall = (op, payload) => {
     const response = wasmCall(op, payload);
     rawLength = response.length;

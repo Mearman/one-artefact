@@ -27,7 +27,7 @@ The JavaScript facades write `undefined`, and a hole in an array, as null, since
 
 ## Requests and responses
 
-A request is an encoded list of arguments, sent with an operation identifier from `schema/api.json`. A response is one status byte followed by an encoded value. Status `0` carries the result. Status `1` carries a two-element list of an error code and a message; the codes are the `errors` table in the schema.
+A request is an encoded list of arguments, sent with an operation identifier from `schema/api.json`. A response is one status byte followed by an encoded value. Status `0` carries the result. One operation identifier is reserved for the build itself and belongs to no schema operation: it takes no arguments and answers with a fingerprint of the schema text the core was built from, as an integer, which each generated facade compares with the fingerprint of the schema it was generated from when it loads a backend. Status `1` carries a two-element list of an error code and a message; the codes are the `errors` table in the schema.
 
 ## Rules a decoder enforces
 

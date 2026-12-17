@@ -7,7 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'gen', 'templates', 'wasm-call.js.tmpl'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'gen', 'templates', 'wasm-call.js.tmpl'), 'utf8').replace('@@SCHEMA_DIGEST@@', '0');
 // The adapter shares the codec's scope in the generated facade, where typedArrayLength is defined; the test supplies the same definition.
 const prelude = "const typedArrayLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'length').get;\n";
 const { wasmCaller, recoveringCaller } = new Function(prelude + source + '\nreturn { wasmCaller, recoveringCaller };')();

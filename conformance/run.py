@@ -346,7 +346,7 @@ def main():
     # The integer specialisation (decision 0004) frames its request without the generic codec; both paths must return the same value.
     for a, b in ((0, 0), (2, 3), (-1, 1), (2**62, 2**62 - 1), (-(2**63), 0), (2**63 - 1, -(2**63 - 1))):
         specialised = oa.add(a, b)
-        generic = oa._call(0, (("i64",), ("i64",)), (a, b))
+        generic = oa._call(0, (("i64",), ("i64",)), (a, b), ("i64",))
         if specialised != generic:
             failures += 1
             print("FAIL integer path and generic codec differ for", a, b, specialised, generic)

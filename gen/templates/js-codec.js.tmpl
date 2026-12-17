@@ -145,6 +145,8 @@ function writeString(w, value) {
 function writeBytes(w, value) {
   if (!isUint8Array(value)) throw new TypeError('expected Uint8Array');
   const n = typedArrayLength.call(value);
+  // The length getter answers 0 for a view that is out of bounds (over a resizable buffer that has shrunk) or detached, which would be written as empty bytes; copying such a view throws, as rawCall does.
+  if (n === 0) new Uint8Array(value);
   w.byte(6);
   w.u32(n);
   w.bytes(value, n);
@@ -377,13 +379,29 @@ function fail(response) {
   throw new Class(Number(value[0]), value[1]);
 }
 
-function call(op, args, types) {
+// Whether a decoded result has the type the schema declares for it.
+function conforms(value, type) {
+  switch (type[0]) {
+    case 'any': return true;
+    case 'i64': return typeof value === 'bigint';
+    case 'f64': return typeof value === 'number';
+    case 'string': return typeof value === 'string';
+    case 'bytes': return isUint8Array(value);
+    default: return Array.isArray(value) && value.every((item) => conforms(item, type[1]));
+  }
+}
+
+function call(op, args, types, resultType) {
   const w = new Writer();
   w.byte(7);
   w.u32(args.length);
   for (let i = 0; i < args.length; i++) writeTyped(w, args[i], types[i]);
   const response = viewCall(op, w.result());
-  if (response[0] === 0) return result(response);
+  if (response[0] === 0) {
+    const value = result(response);
+    if (!conforms(value, resultType)) badResult();
+    return value;
+  }
   return fail(response);
 }
 

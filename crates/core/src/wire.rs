@@ -280,6 +280,23 @@ mod tests {
     }
 
     #[test]
+    fn a_tagged_nan_and_a_packed_nan_encode_to_the_same_bits() {
+        let mut tagged = Vec::new();
+        let mut packed = Vec::new();
+        encode(
+            &Value::Float(f64::from_bits(0x7ff8_0000_0000_0007)),
+            &mut tagged,
+        )
+        .unwrap();
+        encode(
+            &Value::Floats(vec![f64::from_bits(0xfff8_0000_0000_0003)]),
+            &mut packed,
+        )
+        .unwrap();
+        assert_eq!(tagged[1..9], packed[5..13]);
+    }
+
+    #[test]
     fn rejects_truncated_trailing_and_unknown() {
         assert_eq!(decode(&[INT, 1, 2]).unwrap_err().code, Code::Malformed);
         assert_eq!(decode(&[NULL, NULL]).unwrap_err().code, Code::Malformed);

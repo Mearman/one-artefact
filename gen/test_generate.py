@@ -30,10 +30,15 @@ def schema_with(*operations):
     return schema
 
 
+
+def generate_with_digest(schema, out_dir):
+    """Generates with the fingerprint of the schema's own JSON text, as the command line does with the file's text."""
+    generate.generate(schema, out_dir, generate.schema_digest(json.dumps(schema)))
+
 class GeneratedCodeParses(unittest.TestCase):
     def check(self, schema):
         with tempfile.TemporaryDirectory() as work:
-            generate.generate(schema, work)
+            generate_with_digest(schema, work)
             ast.parse((Path(work) / "python" / "oa" / "__init__.py").read_text(encoding="utf-8"))
             if shutil.which("node") is None:
                 raise AssertionError("node is required to syntax-check the JavaScript facades")
@@ -54,7 +59,7 @@ class GeneratedCodeParses(unittest.TestCase):
 
     def test_every_generated_javascript_function_checks_its_argument_count(self):
         with tempfile.TemporaryDirectory() as work:
-            generate.generate(copy.deepcopy(BASE), work)
+            generate_with_digest(copy.deepcopy(BASE), work)
             source = (Path(work) / "node" / "oa" / "index.js").read_text(encoding="utf-8")
         for op in BASE["operations"]:
             self.assertIn("arity(arguments.length, %d, '%s');" % (len(op["params"]), op["name"]), source)
@@ -68,7 +73,7 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
     def rejected(self, schema):
         with tempfile.TemporaryDirectory() as work:
             with self.assertRaises(SystemExit):
-                generate.generate(schema, work)
+                generate_with_digest(schema, work)
             self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
 
     def test_an_operation_named_like_a_template_function(self):
@@ -125,7 +130,7 @@ class ErrorNamesThatBreakDeclarations(unittest.TestCase):
                 schema["errors"].append({"code": 9, "name": name, "doc": "Another."})
                 with tempfile.TemporaryDirectory() as work:
                     with self.assertRaises(SystemExit):
-                        generate.generate(schema, work)
+                        generate_with_digest(schema, work)
                     self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
 
 
@@ -137,7 +142,7 @@ class ErrorCodesAreIntegers(unittest.TestCase):
                 schema["errors"].append({"code": code, "name": "Other", "doc": "Another."})
                 with tempfile.TemporaryDirectory() as work:
                     with self.assertRaises(SystemExit):
-                        generate.generate(schema, work)
+                        generate_with_digest(schema, work)
                     self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
 
 
@@ -152,9 +157,13 @@ class FacadeNestingLimit(unittest.TestCase):
             return value
 
         with tempfile.TemporaryDirectory() as work:
-            generate.generate(schema_with(operation("items", [("values", "list<any>")])), work)
-            # The facade imports its native module, which is not needed to encode, so a stand-in is enough.
-            (Path(work) / "python" / "oa" / "_oa_native.py").write_text("def call(op, payload, *rest):\n    raise AssertionError('not called')\n", encoding="utf-8")
+            generate_with_digest(schema_with(operation("items", [("values", "list<any>")])), work)
+            # The facade imports its native module and asks it for its schema fingerprint, but encoding needs nothing else, so a stand-in that answers that one question is enough.
+            digest = generate.schema_digest(json.dumps(schema_with(operation("items", [("values", "list<any>")]))))
+            (Path(work) / "python" / "oa" / "_oa_native.py").write_text(
+                "import struct\n\n\ndef call(op, payload, *rest):\n    return b'\\x00\\x03' + struct.pack('<q', %d)\n" % digest,
+                encoding="utf-8",
+            )
             sys.path.insert(0, str(Path(work) / "python"))
             try:
                 import oa

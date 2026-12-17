@@ -57,5 +57,24 @@ for (const [path, call] of [['integer', (oa) => oa.add(2n, 3n)], ['generic', (oa
     }
   }
 }
+// A result of another type than the schema declares for the operation, which a backend from another build would send.
+const typed = [
+  ['concat answered with an integer', (oa) => oa.concat(['a']), () => ok(7n)],
+  ['sum_f64 answered with a string', (oa) => oa.sum_f64([1]), () => Buffer.concat([Buffer.from([0]), text('z')])],
+  ['checksum answered with a string', (oa) => oa.checksum(new Uint8Array([1])), () => Buffer.concat([Buffer.from([0]), text('z')])],
+  ['concat answered with a list of integers', (oa) => oa.concat(['a']), () => Buffer.concat([Buffer.from([0, 7, 1, 0, 0, 0]), int64(1n)])],
+];
+for (const [label, call, answer] of typed) {
+  let got;
+  try {
+    got = call(load(answer));
+  } catch (error) {
+    got = error.constructor.name;
+  }
+  if (got !== 'Malformed') {
+    failed++;
+    console.error('FAIL typed path, ' + label + ': expected Malformed, got ' + String(got));
+  }
+}
 if (failed > 0) process.exit(1);
 console.log('faulty backend: the integer and generic paths refuse a response that is not what the core would answer');

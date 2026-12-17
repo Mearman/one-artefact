@@ -17,6 +17,8 @@ SCHEMA = json.loads((Path(__file__).resolve().parent.parent / "schema" / "api.js
 # Every operation the schema defines, plus two identifiers it does not, so the unknown-operation path is exercised.
 OPERATIONS = max(op["id"] for op in SCHEMA["operations"]) + 3
 FRAMES = 6000
+# The parity checks compare backends with one another, so an empty random corpus would pass them; this floor is what each check asserts the corpus holds.
+MINIMUM_FRAMES = 1000
 
 
 class Rng:
@@ -147,6 +149,7 @@ def mutate(rng, data):
 
 
 def corpus():
+    assert FRAMES >= MINIMUM_FRAMES, "the random part of the corpus is below its floor"
     rng = Rng(0x9E3779B97F4A7C15)
     frames = []
     for _ in range(FRAMES):

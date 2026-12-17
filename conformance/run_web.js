@@ -29,6 +29,8 @@ const PAGE = `<!doctype html>
     const sources = {
       bytes: async () => (await fetch('/oa/oa.wasm')).arrayBuffer(),
       'plain response': async () => fetch('/oa/oa.wasm?type=plain'),
+      // A URL the facade fetches itself, from a server that does not send the wasm media type: the module is compiled from its bytes, since streaming compilation refuses the type.
+      'plain url': async () => '/oa/oa.wasm?type=plain',
     };
     for (const [label, source] of Object.entries(sources)) {
       const other = await import('/oa/index.mjs?' + label.replace(' ', '-'));

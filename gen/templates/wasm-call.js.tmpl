@@ -34,10 +34,20 @@ function recoveringCaller(instantiate) {
   };
 }
 
+// The fingerprint of the schema this facade was generated from. A backend answers a reserved operation with the fingerprint of the schema it was built from, so a file from another build is refused when it is loaded and not by its first wrong answer.
+const SCHEMA_DIGEST = @@SCHEMA_DIGEST@@n;
+const SCHEMA_DIGEST_OP = 0x7fffffff;
+const SCHEMA_DIGEST_REQUEST = new Uint8Array([7, 0, 0, 0, 0]);
+
 // Reads a little-endian signed 64-bit integer through one reused scratch array, because constructing a DataView over each response costs more than the read.
 const scratchBytes = new Uint8Array(8);
 const scratchView = new DataView(scratchBytes.buffer);
 function readInt64FromBytes(response, offset) {
   for (let i = 0; i < 8; i++) scratchBytes[i] = response[offset + i];
   return scratchView.getBigInt64(0, true);
+}
+
+// Whether a response to the reserved schema operation carries this facade's own fingerprint.
+function schemaMatches(response) {
+  return response.length === 10 && response[0] === 0 && response[1] === 3 && readInt64FromBytes(response, 2) === SCHEMA_DIGEST;
 }

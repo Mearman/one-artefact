@@ -8,6 +8,23 @@ pub mod wire;
 /// The interface description that every facade is generated from.
 pub const SCHEMA: &str = include_str!("../../../schema/api.json");
 
+/// The identifier of the reserved operation that answers with [`SCHEMA_DIGEST`]. It is the largest identifier an adapter reads, and a schema may not use it.
+pub const SCHEMA_DIGEST_OP: u32 = 0x7fff_ffff;
+
+/// A 64-bit FNV-1a fingerprint of the schema text this core was built from, as the signed integer the reserved operation returns. A facade is generated with the fingerprint of its own schema and compares the two when it loads a backend, so a native or wasm file from another build is refused at once, not by its first wrong answer.
+pub const SCHEMA_DIGEST: i64 = fingerprint(SCHEMA.as_bytes()) as i64;
+
+const fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut i = 0;
+    while i < bytes.len() {
+        hash ^= bytes[i] as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        i += 1;
+    }
+    hash
+}
+
 /// A value that can cross the boundary.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -82,5 +99,38 @@ fn run(op: u32, input: &[u8]) -> Result<Value, Error> {
         Value::List(args) => args,
         _ => return Err(Error::new(Code::BadArguments, "arguments must be a list")),
     };
+    if op == SCHEMA_DIGEST_OP {
+        if !args.is_empty() {
+            return Err(Error::new(
+                Code::BadArguments,
+                "the schema digest takes no arguments",
+            ));
+        }
+        return Ok(Value::Int(SCHEMA_DIGEST));
+    }
     ops::call(op, args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reserved_operation_answers_with_the_schema_digest() {
+        let response = handle(SCHEMA_DIGEST_OP, &[7, 0, 0, 0, 0]);
+        let mut expected = vec![0, 3];
+        expected.extend_from_slice(&SCHEMA_DIGEST.to_le_bytes());
+        assert_eq!(response, expected);
+    }
+
+    #[test]
+    fn the_reserved_operation_refuses_an_argument() {
+        // The status byte is 1: an error response, as for any operation given the wrong number of arguments.
+        assert_eq!(handle(SCHEMA_DIGEST_OP, &[7, 1, 0, 0, 0, 0])[0], 1);
+    }
+
+    #[test]
+    fn no_schema_operation_uses_the_reserved_identifier() {
+        assert!(!SCHEMA.contains(&format!("\"id\": {SCHEMA_DIGEST_OP}")));
+    }
 }

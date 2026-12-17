@@ -4,7 +4,6 @@ Usage: encoder_parity.py <dist directory>
 Each typed case of conformance/cases.json is given to both facades with a stand-in backend that records what it was sent. The bytes must match case by case, which the shared cases cannot show on their own: they compare results, and a facade that wrote a different but equally decodable request would pass them. The schema the repository ships uses only some of the parameter types the generator supports, so a second schema, conformance/extra_schema.json, is generated into a temporary directory and held to the same comparison on conformance/extra_cases.json.
 """
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,10 +37,14 @@ def main():
     total, failures = compare("shipped schema", dist, HERE / "cases.json")
     with tempfile.TemporaryDirectory() as work:
         extra = Path(work) / "dist"
-        generate.generate(json.loads((HERE / "extra_schema.json").read_text(encoding="utf-8")), str(extra))
-        # The Python facade imports the native file when it loads; the stand-in replaces every call, so any build of it will do.
-        for native in (dist / "python" / "oa").glob("_oa_native*"):
-            shutil.copy(native, extra / "python" / "oa" / native.name)
+        schema_text = (HERE / "extra_schema.json").read_text(encoding="utf-8")
+        digest = generate.schema_digest(schema_text)
+        generate.generate(json.loads(schema_text), str(extra), digest)
+        # The Python facade checks the native module's schema when it is imported, so a stand-in module that answers the reserved operation with this schema's fingerprint replaces the compiled one; the encoder check then replaces its calls.
+        (extra / "python" / "oa" / "_oa_native.py").write_text(
+            "import struct\n\n\ndef call(op, payload):\n    return b'\\x00\\x03' + struct.pack('<q', %d)\n" % digest,
+            encoding="utf-8",
+        )
         more, trouble = compare("extra schema", extra, HERE / "extra_cases.json")
     total += more
     failures += trouble

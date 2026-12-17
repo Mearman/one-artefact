@@ -145,6 +145,44 @@ mod tests {
     }
 
     #[test]
+    fn a_tagged_list_sums_as_a_packed_one_does() {
+        // Both forms add from positive zero, so an empty list and a list of negative zeros give +0.0 in each, and a list that is not of floats is BadArguments, not Domain.
+        let bits = |value: Value| match value {
+            Value::Float(x) => x.to_bits(),
+            other => panic!("expected a float, got {other:?}"),
+        };
+        for (tagged, packed) in [
+            (vec![], vec![]),
+            (vec![Value::Float(-0.0)], vec![-0.0]),
+            (vec![Value::Float(1.5), Value::Float(-2.5)], vec![1.5, -2.5]),
+        ] {
+            let from_tagged = bits(call(1, vec![Value::List(tagged)]).unwrap());
+            let from_packed = bits(call(1, vec![Value::Floats(packed)]).unwrap());
+            assert_eq!(from_tagged, from_packed);
+        }
+        assert_eq!(
+            bits(call(1, vec![Value::List(vec![])]).unwrap()),
+            0.0f64.to_bits()
+        );
+        assert_eq!(
+            call(1, vec![Value::List(vec![Value::Int(1)])])
+                .unwrap_err()
+                .code,
+            Code::BadArguments
+        );
+    }
+
+    #[test]
+    fn division_by_zero_is_named_as_such() {
+        assert_eq!(
+            call(5, vec![Value::Int(1), Value::Int(0)])
+                .unwrap_err()
+                .message,
+            "division by zero"
+        );
+    }
+
+    #[test]
     fn unknown_operation_and_wrong_arity_are_distinct_errors() {
         assert_eq!(call(99, vec![]).unwrap_err().code, Code::UnknownOperation);
         assert_eq!(
