@@ -1740,6 +1740,18 @@
    "expect": {
     "error": "BadArguments"
    }
+  },
+  {
+   "name": "a list count one above the remaining bytes is Malformed, not Limit",
+   "raw": {
+    "op": 4,
+    "hex": "07010000000701004000",
+    "fill": "00",
+    "count": 4194304
+   },
+   "expect": {
+    "error": "Malformed"
+   }
   }
  ]
 }

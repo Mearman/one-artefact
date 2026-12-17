@@ -43,6 +43,9 @@ type BytesAsString = unsafe extern "C" fn(*mut Object, *mut *mut c_char, *mut is
 type BytesFromString = unsafe extern "C" fn(*const c_char, isize) -> *mut Object;
 type ModuleCreate = unsafe extern "C" fn(*mut ModuleDef, c_int) -> *mut Object;
 type ErrSetString = unsafe extern "C" fn(*mut Object, *const c_char);
+type NumberIndex = unsafe extern "C" fn(*mut Object) -> *mut Object;
+type LongAsLongLongAndOverflow = unsafe extern "C" fn(*mut Object, *mut c_int) -> i64;
+type DecRef = unsafe extern "C" fn(*mut Object);
 
 struct Api {
     parse_tuple: ParseTuple,
@@ -51,6 +54,10 @@ struct Api {
     module_create: ModuleCreate,
     err_set_string: ErrSetString,
     import_error: *mut Object,
+    overflow_error: *mut Object,
+    number_index: NumberIndex,
+    long_as_long_long_and_overflow: LongAsLongLongAndOverflow,
+    dec_ref: DecRef,
 }
 
 // The only raw pointer is the address of CPython's exception type object, which lives for the whole process.
@@ -67,6 +74,10 @@ fn api() -> Option<&'static Api> {
             module_create: resolve::function(c"PyModule_Create2")?,
             err_set_string: resolve::function(c"PyErr_SetString")?,
             import_error: *(resolve::data(c"PyExc_ImportError")? as *mut *mut Object),
+            overflow_error: *(resolve::data(c"PyExc_OverflowError")? as *mut *mut Object),
+            number_index: resolve::function(c"PyNumber_Index")?,
+            long_as_long_long_and_overflow: resolve::function(c"PyLong_AsLongLongAndOverflow")?,
+            dec_ref: resolve::function(c"Py_DecRef")?,
         })
     })
     .as_ref()
@@ -113,15 +124,30 @@ static mut MODULE: ModuleDef = ModuleDef {
 
 unsafe extern "C" fn py_call(_module: *mut Object, args: *mut Object) -> *mut Object {
     let Some(api) = api() else { return null_mut() };
-    let mut op: c_int = 0;
+    let mut op_object: *mut Object = null_mut();
     let mut payload: *mut Object = null_mut();
     if (api.parse_tuple)(
         args,
-        c"iO".as_ptr(),
-        &mut op as *mut c_int,
+        c"OO".as_ptr(),
+        &mut op_object as *mut *mut Object,
         &mut payload as *mut *mut Object,
     ) == 0
     {
+        return null_mut();
+    }
+    // The operation identifier is an integer in 0..=0x7fffffff, the range the Node module and the facades accept, and anything else is refused here rather than read modulo 2^32: `PyNumber_Index` raises TypeError for a float or any other non-integer.
+    let index = (api.number_index)(op_object);
+    if index.is_null() {
+        return null_mut();
+    }
+    let mut overflow: c_int = 0;
+    let op = (api.long_as_long_long_and_overflow)(index, &mut overflow);
+    (api.dec_ref)(index);
+    if overflow != 0 || !(0..=0x7fff_ffff).contains(&op) {
+        (api.err_set_string)(
+            api.overflow_error,
+            c"operation identifier out of range".as_ptr(),
+        );
         return null_mut();
     }
     let mut data: *mut c_char = null_mut();

@@ -334,6 +334,16 @@ mod tests {
     }
 
     #[test]
+    fn a_list_count_above_the_remaining_bytes_is_malformed_before_the_value_limit_applies() {
+        // The count is within the whole input and past the value limit, so comparing it with the whole input instead of what remains would answer Limit.
+        let count = MAX_VALUES + 1;
+        let mut input = vec![LIST];
+        input.extend_from_slice(&(count as u32).to_le_bytes());
+        input.resize(5 + count - 1, NULL);
+        assert_eq!(decode(&input).unwrap_err().code, Code::Malformed);
+    }
+
+    #[test]
     fn a_list_of_many_small_elements_is_refused_before_it_is_decoded() {
         // One byte per element would decode into many times that in memory. The count is accepted by the input-length check, so only the value budget stops it.
         let count = MAX_VALUES + 1;
