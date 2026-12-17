@@ -1582,6 +1582,164 @@
    "expect": {
     "error": "BadArguments"
    }
+  },
+  {
+   "name": "add zero and the minimum",
+   "op": "add",
+   "args": [
+    {
+     "i": "0"
+    },
+    {
+     "i": "-9223372036854775808"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-9223372036854775808"
+    }
+   }
+  },
+  {
+   "name": "add minus one and the minimum overflows",
+   "op": "add",
+   "args": [
+    {
+     "i": "-1"
+    },
+    {
+     "i": "-9223372036854775808"
+    }
+   ],
+   "expect": {
+    "error": "Domain"
+   }
+  },
+  {
+   "name": "add the minimum and one",
+   "op": "add",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    },
+    {
+     "i": "1"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "-9223372036854775807"
+    }
+   }
+  },
+  {
+   "name": "divide by the minimum",
+   "op": "divide",
+   "args": [
+    {
+     "i": "5"
+    },
+    {
+     "i": "-9223372036854775808"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "0"
+    }
+   }
+  },
+  {
+   "name": "divide the minimum by itself",
+   "op": "divide",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    },
+    {
+     "i": "-9223372036854775808"
+    }
+   ],
+   "expect": {
+    "ok": {
+     "i": "1"
+    }
+   }
+  },
+  {
+   "name": "divide the minimum by minus one overflows",
+   "op": "divide",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    },
+    {
+     "i": "-1"
+    }
+   ],
+   "expect": {
+    "error": "Domain"
+   }
+  },
+  {
+   "name": "add refuses an out-of-range first argument before a mistyped second",
+   "op": "add",
+   "args": [
+    {
+     "i": "18446744073709551616"
+    },
+    {
+     "s": "x"
+    }
+   ],
+   "expect": {
+    "rejected": "range"
+   }
+  },
+  {
+   "name": "add refuses a mistyped first argument before an out-of-range second",
+   "op": "add",
+   "args": [
+    {
+     "s": "x"
+    },
+    {
+     "i": "18446744073709551616"
+    }
+   ],
+   "expect": {
+    "rejected": "type"
+   }
+  },
+  {
+   "name": "sum_f64 of a string is BadArguments",
+   "raw": {
+    "op": 1,
+    "hex": "0701000000050100000061"
+   },
+   "expect": {
+    "error": "BadArguments"
+   }
+  },
+  {
+   "name": "concat of a string is BadArguments",
+   "raw": {
+    "op": 2,
+    "hex": "0701000000050100000061"
+   },
+   "expect": {
+    "error": "BadArguments"
+   }
+  },
+  {
+   "name": "checksum of a string is BadArguments",
+   "raw": {
+    "op": 3,
+    "hex": "0701000000050100000061"
+   },
+   "expect": {
+    "error": "BadArguments"
+   }
   }
  ]
 }

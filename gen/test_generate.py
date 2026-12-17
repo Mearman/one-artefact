@@ -112,7 +112,7 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
                 self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
 
     def test_operation_identifiers_outside_the_range_every_adapter_reads(self):
-        for op_id in (-1, 2**31, 2**32, True, "3", 1.5):
+        for op_id in (-1, 2**31 - 1, 2**31, 2**32, True, "3", 1.5):
             with self.subTest(op_id=op_id):
                 self.rejected(schema_with(operation("outside", [("a", "i64")], op_id=op_id)))
 

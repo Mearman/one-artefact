@@ -2,7 +2,7 @@
 
 ## Decision
 
-The Node facade loads the native file with `require`. Only if that throws does it instantiate the wasm module, and it keeps that choice for the life of the process. `OA_BACKEND=native` or `OA_BACKEND=wasm` forces one, and the facade exports `backend` so a caller can see which answered. The Python facade has the native backend only.
+The Node facade loads the native file with `require`. Only if that throws does it instantiate the wasm module, and it keeps that choice for the life of the process. A native file that loads but was built from another schema than the facade is a packaging error and fails the load; it is never replaced by wasm silently. `OA_BACKEND=native` or `OA_BACKEND=wasm` forces one, any other value is refused at load, and the facade exports `backend` so a caller can see which answered. The Python facade has the native backend only.
 
 Requirements served: R2 (native speed), R5 (version reach), R6 (restricted hosts), R10 (identical behaviour).
 
