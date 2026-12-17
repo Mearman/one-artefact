@@ -88,8 +88,10 @@ const backend = 'wasm';
 @@CODEC@@
 
 function exportedRawCall(op, payload) {
-  if (!isUint8Array(payload)) throw new TypeError('payload must be a Uint8Array');
+  // The identifier is refused first and as the Node facade refuses it: not a number is a TypeError, not an integer in 0..=0x7fffffff a RangeError.
+  if (typeof op !== 'number') throw new TypeError('operation identifier must be a number');
   if (!Number.isInteger(op) || op < 0 || op > 0x7fffffff) throw new RangeError('operation identifier out of range');
+  if (!isUint8Array(payload)) throw new TypeError('payload must be a Uint8Array');
   // A snapshot, so a detached or out-of-bounds view fails as it does on the native backend, and a view over shared memory cannot change while the core reads it.
   return viewCall(op, new Uint8Array(payload));
 }

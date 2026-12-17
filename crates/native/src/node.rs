@@ -2,6 +2,8 @@
 //!
 //! Node-API is ABI-stable across Node releases, so the same compiled file serves every Node version that provides the functions resolved below.
 //!
+//! The payload and the output buffer are typed arrays (a Buffer is one) and the call reads the bytes behind the view whatever its element type; a DataView or any other value is refused with a TypeError. The facades pass only a Uint8Array.
+//!
 //! With two arguments the response is returned as a new Buffer. With a third argument, a caller-owned Buffer, the response is written into it and its length is returned as a number, so the call makes no JavaScript allocation for the response; a response longer than that buffer is returned as a new ArrayBuffer instead.
 
 use crate::resolve;
@@ -85,7 +87,7 @@ unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
         (api.throw_type_error)(
             env,
             null_mut::<c_char>() as *const c_char,
-            c"call(op: number, payload: ArrayBufferView, out?: ArrayBufferView)".as_ptr(),
+            c"call(op: number, payload: TypedArray, out?: TypedArray)".as_ptr(),
         );
         null_mut()
     };
