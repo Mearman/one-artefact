@@ -119,6 +119,13 @@ mod tests {
 
     #[test]
     fn divide_rejects_zero_and_min_over_minus_one() {
+        let zero_over_zero = call(5, vec![Value::Int(0), Value::Int(0)]).unwrap_err();
+        assert_eq!(zero_over_zero.code, Code::Domain);
+        assert!(
+            zero_over_zero.message.contains("zero"),
+            "{}",
+            zero_over_zero.message
+        );
         assert_eq!(
             call(5, vec![Value::Int(1), Value::Int(0)])
                 .unwrap_err()
