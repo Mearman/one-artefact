@@ -45,10 +45,30 @@ CASES = [
 ]
 
 
+# A result of another type than the schema declares for the operation, which a backend from another build would send.
+TYPED = [
+    ("concat answered with an integer", lambda: oa.concat(["a"]), OK),
+    ("sum_f64 answered with a string", lambda: oa.sum_f64([1.0]), b"\x00" + text("z")),
+    ("checksum answered with a string", lambda: oa.checksum(b"x"), b"\x00" + text("z")),
+    ("concat answered with a list of integers", lambda: oa.concat(["a"]), b"\x00\x07\x01\x00\x00\x00" + int64(1)),
+]
+
+
 def main():
     real = oa._native_call
     failures = 0
     try:
+        for label, call, response in TYPED:
+            oa._native_call = lambda op, payload, response=response: response
+            try:
+                verdict = "returned %r" % (call(),)
+            except oa.OaError as error:
+                verdict = type(error).__name__
+            except Exception as error:  # noqa: BLE001 - a host error is the defect under test
+                verdict = "host error " + type(error).__name__
+            if verdict != "Malformed":
+                failures += 1
+                print("FAIL typed path, %s: expected Malformed, got %s" % (label, verdict))
         for label, response in [("a well-formed response", OK)] + CASES:
             oa._native_call = lambda op, payload, response=response: response
             for path, call in (("integer", lambda: oa.add(2, 3)), ("generic", lambda: oa.echo(None))):

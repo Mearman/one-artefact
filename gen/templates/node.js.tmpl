@@ -13,6 +13,9 @@ function loadNative() {
   try {
     const loaded = require('./_oa_native.node');
     if (typeof loaded.call !== 'function') throw new Error('oa: the native module registered no call function');
+    const scratch = new Uint8Array(16);
+    const length = loaded.call(SCHEMA_DIGEST_OP, SCHEMA_DIGEST_REQUEST, scratch);
+    if (typeof length !== 'number' || !schemaMatches(scratch.subarray(0, length))) throw new Error('oa: the native module was built from a different schema than this package was generated from');
     return loaded;
   } catch (error) {
     if (process.env.OA_BACKEND === 'native') throw error;
@@ -69,6 +72,9 @@ if (native !== undefined) {
 }
 
 @@CODEC@@
+
+// The wasm module is checked once the codec exists, since the adapter reads its argument through the engine's own slots, which the codec section defines.
+if (backend === 'wasm' && !schemaMatches(exactCall(SCHEMA_DIGEST_OP, SCHEMA_DIGEST_REQUEST))) throw new Error('oa: oa.wasm was built from a different schema than this package was generated from');
 
 @@EXPORTS@@
 exports.backend = backend;

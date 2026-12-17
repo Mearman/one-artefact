@@ -1524,6 +1524,64 @@
      ]
     }
    }
+  },
+  {
+   "name": "echo rejects a lone low surrogate",
+   "op": "echo",
+   "args": [
+    {"s": "\udc00"}
+   ],
+   "expect": {"rejected": "type"}
+  },
+  {
+   "name": "echo rejects a lone low surrogate after text",
+   "op": "echo",
+   "args": [
+    {"s": "a\udc00"}
+   ],
+   "expect": {"rejected": "type"}
+  },
+  {
+   "name": "echo rejects a lone low surrogate in a map key",
+   "op": "echo",
+   "args": [
+    {"m": [["\udc00", null]]}
+   ],
+   "expect": {"rejected": "type"}
+  },
+  {
+   "name": "the sum of an empty tagged list is positive zero",
+   "raw": {
+    "op": 1,
+    "hex": "07010000000700000000"
+   },
+   "expect": {
+    "ok": {
+     "f": 0.0
+    }
+   }
+  },
+  {
+   "name": "the sum of a tagged list of negative zero is positive zero",
+   "raw": {
+    "op": 1,
+    "hex": "07010000000701000000040000000000000080"
+   },
+   "expect": {
+    "ok": {
+     "f": 0.0
+    }
+   }
+  },
+  {
+   "name": "the sum of a tagged list holding an integer is BadArguments",
+   "raw": {
+    "op": 1,
+    "hex": "07010000000701000000030100000000000000"
+   },
+   "expect": {
+    "error": "BadArguments"
+   }
   }
  ]
 }

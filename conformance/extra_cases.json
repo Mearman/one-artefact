@@ -312,6 +312,40 @@
      "s": "\ud800"
     }
    ]
+  },
+  {
+   "name": "scale_int 0",
+   "op": "scale_int",
+   "args": [
+    {
+     "i": "5"
+    }
+   ]
+  },
+  {
+   "name": "scale_int 1",
+   "op": "scale_int",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    }
+   ]
+  },
+  {
+   "name": "scale_int 2",
+   "op": "scale_int",
+   "args": [
+    {
+     "i": "9223372036854775808"
+    }
+   ]
+  },
+  {
+   "name": "scale_int 3",
+   "op": "scale_int",
+   "args": [
+    true
+   ]
   }
  ]
 }

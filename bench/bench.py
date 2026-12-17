@@ -5,7 +5,6 @@ Usage: bench.py <directory containing the oa package>
 
 Every figure is a ratio of two timings taken in one process on one machine, so the absolute speed of the machine cancels. A ratio of 1 means the boundary adds nothing over its baseline. Each timing is the minimum of several repeats of a fixed number of calls.
 """
-import struct
 import sys
 import time
 
@@ -57,7 +56,7 @@ def main():
         report("echo %d bytes through the facade" % size, echo / copy, "copying the same bytes in Python")
 
     # The design before the integer path was specialised: the same operation through the generic codec.
-    generic = per_call("oa._call(0, types, (2, 3))", 50000, oa=oa, types=(("i64",), ("i64",)))
+    generic = per_call("oa._call(0, types, (2, 3), result)", 50000, oa=oa, types=(("i64",), ("i64",)), result=("i64",))
     report("add through the generic codec", generic / base, "empty Python function call")
 
     # A list of floats: boundary against summing in place.
@@ -67,19 +66,12 @@ def main():
         crossing = per_call("oa.sum_f64(values)", max(5, 200000 // count), oa=oa, values=values)
         report("sum %d floats through the facade" % count, crossing / local, "sum() of the same list in Python")
 
-    # The design before floats were packed: one tagged value per element, framed per call and sent through the raw call.
-    def per_element(values):
-        out = bytearray([7, 1, 0, 0, 0, 7])
-        out += struct.pack("<I", len(values))
-        for x in values:
-            out.append(4)
-            out += struct.pack("<d", x)
-        return _oa_native.call(1, bytes(out))
-
+    # The design before floats were packed: one tagged value per element, through the facade's own generic call, so the type checks and the decode of the result are paid as they are for the packed row it is compared with.
+    per_element_types = (("list", ("any",)),)
     for count in (10, 1000, 100000):
         values = [float(i) for i in range(count)]
         local = per_call("sum(values)", max(5, 200000 // count), values=values)
-        tagged = per_call("per_element(values)", max(5, 200000 // count), per_element=per_element, values=values)
+        tagged = per_call("oa._call(1, types, (values,), result)", max(5, 200000 // count), oa=oa, types=per_element_types, values=values, result=("f64",))
         report("sum %d floats framed per element" % count, tagged / local, "sum() of the same list in Python")
 
     # Where the specialised facade's time goes: the facade `add` against the raw native call it wraps.

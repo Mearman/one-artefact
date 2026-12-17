@@ -57,6 +57,18 @@ JS_GLOBALS = set(
     "Map Uint8Array DataView Float64Array Uint16Array ArrayBuffer BigInt Number Array Object Error TypeError RangeError TextEncoder TextDecoder Buffer "
     "WebAssembly URL Response Request Headers fetch process require module exports console Math JSON String Symbol Promise".split()
 )
+# The identifier of the core's reserved operation that answers with the digest of its schema; a schema may not use it.
+SCHEMA_DIGEST_OP = 0x7FFFFFFF
+
+
+def schema_digest(schema_text):
+    """The 64-bit FNV-1a fingerprint of the schema text as a signed integer, which the core computes over the same bytes at build time."""
+    hash_ = 0xCBF29CE484222325
+    for byte in schema_text.encode("utf-8"):
+        hash_ = ((hash_ ^ byte) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return hash_ - (1 << 64) if hash_ >= 1 << 63 else hash_
+
+
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 
@@ -147,8 +159,8 @@ def validate(schema):
         problems.append("two operations share an id")
     for op in schema["operations"]:
         # A signed 32-bit range, the narrowest an adapter reads: Python's `int` conversion and Node's unsigned 32-bit read would otherwise disagree about larger values.
-        if not isinstance(op["id"], int) or isinstance(op["id"], bool) or not 0 <= op["id"] < 2**31:
-            problems.append("operation %r has an id outside 0 to 2^31 - 1" % op["name"])
+        if not isinstance(op["id"], int) or isinstance(op["id"], bool) or not 0 <= op["id"] < SCHEMA_DIGEST_OP:
+            problems.append("operation %r has an id outside 0 to 2^31 - 2, the last being reserved for the schema digest" % op["name"])
     for op in schema["operations"]:
         check_name("operation", op["name"])
         check_doc("operation", op["name"], op["doc"])
@@ -181,7 +193,7 @@ def python_integer_function(op, params, signature, result):
         '    except struct.error:\n        raise OverflowError("integer out of 64-bit range") from None\n'
         "    _response = _native_call(%(id)d, frame)\n"
         "    if not _response:\n        raise _refuse(1, \"empty response\")\n"
-        "    if _response[0] == 0:\n        if len(_response) != 10 or _response[1] != 3:\n            _bad_result()\n        return _unpack_i64(_response, 2)[0]\n"
+        "    if _response[0] == 0:\n        if len(_response) != 10 or _response[1] != 3:\n            _bad_result()\n        _value: int = _unpack_i64(_response, 2)[0]\n        return _value\n"
         "    return _fail(_response)\n"
     ) % {"name": op["name"], "fmt": fmt, "signature": signature, "doc": op["doc"], "checks": checks, "id": op["id"], "frame": frame_values}
 
@@ -204,7 +216,8 @@ def js_integer_function(op, params, names):
     ) % {"name": op["name"], "size": size, "count": len(params), "tags": tags, "doc": op["doc"], "names": names, "sets": sets, "id": op["id"]}
 
 
-def generate(schema, out_dir):
+def generate(schema, out_dir, digest):
+    """Writes the three facades. `digest` is the fingerprint of the schema text, from schema_digest, which each facade compares with the backend it loads."""
     validate(schema)
     errors = schema["errors"]
     operations = schema["operations"]
@@ -226,16 +239,19 @@ def generate(schema, out_dir):
             functions.append(python_integer_function(op, params, signature, result))
             continue
         functions.append(
-            'def %s(%s) -> %s:\n    """%s"""\n    return _call(%d, (%s), (%s))\n'
-            % (op["name"], signature, py_annotation(result), op["doc"], op["id"], types, args)
+            'def %s(%s) -> %s:\n    """%s"""\n    return cast(%s, _call(%d, (%s), (%s), %s))\n'
+            % (op["name"], signature, py_annotation(result), op["doc"], py_annotation(result), op["id"], types, args, py_type_literal(result))
         )
     py = (HERE / "templates" / "python.py.tmpl").read_text(encoding="utf-8")
     py = py.replace("@@ERROR_CLASSES@@", classes).replace("@@CLASS_TABLE@@", class_table)
     py = py.replace("@@FUNCTIONS@@", "\n\n".join(functions)).replace("@@ALL@@", ", ".join(repr(n) for n in exports))
+    py = py.replace("@@SCHEMA_DIGEST@@", str(digest))
     py_dir = Path(out_dir) / "python" / "oa"
     py_dir.mkdir(parents=True, exist_ok=True)
     (py_dir / "__init__.py").write_text(py, encoding="utf-8")
     (py_dir / "py.typed").write_text("")
+    # The native module is compiled, so the type checker learns its one function from a stub.
+    (py_dir / "_oa_native.pyi").write_text("def call(op: int, payload: bytes) -> bytes: ...\n", encoding="utf-8")
 
     # JavaScript: Node and the browser share one codec and differ only in the adapter around it.
     js_classes = "\n".join(
@@ -256,8 +272,8 @@ def generate(schema, out_dir):
             js_functions.append(js_integer_function(op, params, names))
         else:
             js_functions.append(
-                "/** %s */\nfunction %s(%s) {\n  arity(arguments.length, %d, '%s');\n  return call(%d, [%s], [%s]);\n}\n"
-                % (op["doc"], op["name"], names, len(params), op["name"], op["id"], names, types)
+                "/** %s */\nfunction %s(%s) {\n  arity(arguments.length, %d, '%s');\n  return call(%d, [%s], [%s], %s);\n}\n"
+                % (op["doc"], op["name"], names, len(params), op["name"], op["id"], names, types, js_type_literal(result))
             )
         declarations.append("/** %s */" % op["doc"])
         declarations.append("export function %s(%s): %s;" % (op["name"], ", ".join("%s: %s" % (n, ts_annotation(t)) for n, t in params), ts_annotation(result)))
@@ -265,7 +281,7 @@ def generate(schema, out_dir):
     name_table = ", ".join("%d: %s" % (e["code"], json.dumps(e["name"])) for e in errors)
     codec = codec.replace("@@ERROR_CLASSES@@", js_classes).replace("@@CLASS_TABLE@@", js_table).replace("@@NAME_TABLE@@", name_table)
     codec = codec.replace("@@FUNCTIONS@@", "\n".join(js_functions))
-    wasm_call = (HERE / "templates" / "wasm-call.js.tmpl").read_text(encoding="utf-8")
+    wasm_call = (HERE / "templates" / "wasm-call.js.tmpl").read_text(encoding="utf-8").replace("@@SCHEMA_DIGEST@@", str(digest))
     names = ["OaError"] + [e["name"] for e in errors] + [op["name"] for op in operations]
 
     node = (HERE / "templates" / "node.js.tmpl").read_text(encoding="utf-8")
@@ -313,7 +329,7 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     schema = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    generate(schema, sys.argv[2])
+    generate(schema, sys.argv[2], schema_digest(Path(sys.argv[1]).read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

@@ -60,13 +60,18 @@ cargo test --workspace
 "$py" experiments/link_time.py
 
 # One conformance suite, run against every backend the build emits. Each run asserts which backend answered.
-"$py" conformance/run.py dist/python
+# A warning is a failure: an import that prints one (the C API version the module declares, say) is not a clean import.
+"$py" -W error conformance/run.py dist/python
 node conformance/run.js dist/node/oa native
 OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm
 
 # The generated TypeScript declarations compile, with a use of each export shape. tsc comes from `npm install --global typescript`, like wasm-opt from Binaryen.
 command -v tsc >/dev/null 2>&1 || { note "gate: tsc is not on the path (npm install --global typescript)"; exit 1; }
 tsc --noEmit --strict --target es2020 --lib es2020,dom --module esnext --moduleResolution bundler conformance/types_use.ts
+
+# The generated Python facade type-checks and its annotations say what the schema says. mypy comes from `pip install mypy`.
+"$py" -m mypy --version >/dev/null 2>&1 || { note "gate: mypy is not installed (pip install mypy)"; exit 1; }
+"$py" conformance/check_types.py dist
 
 # The browser facade, in real engines. Playwright and the engines are only needed where this runs, so the step is opt-in: set OA_BROWSERS to the engines to run (CI does), and the gate says when it did not.
 if [ -n "${OA_BROWSERS:-}" ]; then

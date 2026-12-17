@@ -8,6 +8,7 @@ Checks, and exits 1 on the first that fails:
 """
 import ctypes
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -163,6 +164,9 @@ def web_facade_without_fetch(dist):
         "const fs = await import('node:fs'); const oa = await import(process.argv[1]);"
         "await oa.load(fs.readFileSync(process.argv[2]));"
         "if (oa.add(2n, 3n) !== 5n || oa.concat(['a', 'b']) !== 'ab') throw new Error('the browser facade answered wrongly');"
+        # The raw call range-checks the identifier as the Node facade does, so the two refuse the same inputs.
+        "let ranged = false; try { oa.rawCall(2 ** 31, new Uint8Array([7, 0, 0, 0, 0])); } catch (e) { ranged = e instanceof RangeError; }"
+        "if (!ranged) throw new Error('the browser rawCall accepted an identifier out of range');"
         # The module's bytes as an ArrayBuffer from another realm, which `instanceof ArrayBuffer` refuses and `fetch` would read as a string.
         "const vm = await import('node:vm'); const foreign = vm.runInNewContext('new Uint8Array(bytes).buffer', { bytes: fs.readFileSync(process.argv[2]) });"
         "await oa.load(foreign);"
@@ -195,6 +199,68 @@ def web_facade_response_subclass(dist):
     print("host_mismatch: the browser facade reports the real status of a Response subclass")
 
 
+def schema_mismatch(dist):
+    """A backend built from another schema than the facade is refused when it is loaded: the Python package raises ImportError, the Node package throws on either backend, and the browser facade rejects its load."""
+    with tempfile.TemporaryDirectory() as work:
+        copy = Path(work) / "dist"
+        shutil.copytree(dist, copy)
+        python_file = copy / "python" / "oa" / "__init__.py"
+        source = python_file.read_text(encoding="utf-8")
+        match = re.search(r"^_SCHEMA_DIGEST = (-?\d+)$", source, re.MULTILINE)
+        assert match, "the Python facade states no schema fingerprint"
+        python_file.write_text(source.replace(match.group(0), "_SCHEMA_DIGEST = %d" % (int(match.group(1)) + 1)), encoding="utf-8")
+        refused = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import oa", str(copy / "python")], capture_output=True, text=True)
+        assert refused.returncode != 0 and "ImportError" in refused.stderr and "different schema" in refused.stderr, "the Python package imported a module built from another schema: " + refused.stderr[-300:]
+        for entry, name in (((copy / "node" / "oa" / "index.js"), "index.js"), ((copy / "web" / "oa" / "index.mjs"), "index.mjs")):
+            text = entry.read_text(encoding="utf-8")
+            found = re.search(r"const SCHEMA_DIGEST = (-?\d+)n;", text)
+            assert found, "the %s facade states no schema fingerprint" % name
+            entry.write_text(text.replace(found.group(0), "const SCHEMA_DIGEST = %dn;" % (int(found.group(1)) + 1)), encoding="utf-8")
+        for backend in ("native", "wasm", None):
+            environment = {key: value for key, value in os.environ.items() if key != "OA_BACKEND"}
+            if backend:
+                environment["OA_BACKEND"] = backend
+            refused = subprocess.run(["node", "-e", "require(process.argv[1])", str((copy / "node" / "oa").resolve())], capture_output=True, text=True, env=environment)
+            assert refused.returncode != 0 and "different schema" in refused.stderr, "the Node package loaded a backend built from another schema (OA_BACKEND=%s): %s" % (backend, refused.stderr[-300:])
+        version = subprocess.run(["node", "-p", "process.versions.node"], check=True, capture_output=True, text=True).stdout.strip()
+        if (int(version.split(".")[0]), int(version.split(".")[1])) >= (14, 8):
+            web = (copy / "web" / "oa").resolve()
+            probe = (
+                "const fs = await import('node:fs'); const oa = await import(process.argv[1]); let message = '';"
+                "try { await oa.load(fs.readFileSync(process.argv[2])); } catch (e) { message = String(e.message); }"
+                "if (!message.includes('different schema')) throw new Error('the browser facade loaded a module built from another schema: ' + message);"
+            )
+            subprocess.run(["node", "--input-type=module", "-e", probe, (web / "index.mjs").as_uri(), str(web / "oa.wasm")], check=True)
+    print("host_mismatch: a backend built from another schema is refused when it is loaded, in Python, in Node on both backends and in the browser facade")
+
+
+def wasm_memory_is_returned(dist):
+    """Every call frees what it allocated: with a free that does nothing, a few hundred large calls exhaust the wasm memory and the call that hits it traps."""
+    probe = (
+        "const oa = require(process.argv[1]); if (oa.backend !== 'wasm') throw new Error('not the wasm backend');"
+        "const big = new Uint8Array(4 << 20).fill(7);"
+        "for (let i = 0; i < 1500; i++) { const back = oa.echo(big); if (back.length !== big.length) throw new Error('echo returned the wrong length at call ' + i); }"
+    )
+    subprocess.run(["node", "-e", probe, str((Path(dist) / "node" / "oa").resolve())], check=True, env={**os.environ, "OA_BACKEND": "wasm"})
+    print("host_mismatch: the wasm backend returns the memory of every call")
+
+
+def resizable_view(dist):
+    """A view that has fallen out of bounds over a resizable buffer is refused by the typed functions as a detached one is, and not written as empty bytes."""
+    probe = (
+        "const oa = require(process.argv[1]);"
+        "if (typeof ArrayBuffer.prototype.resize !== 'function') { console.log('host_mismatch: skipped the resizable buffer check on a Node with no resizable ArrayBuffer'); process.exit(0); }"
+        "const ab = new ArrayBuffer(8, { maxByteLength: 16 }); const v = new Uint8Array(ab, 4, 4); ab.resize(2);"
+        "for (const [label, call] of [['checksum', () => oa.checksum(v)], ['echo', () => oa.echo(v)]]) {"
+        "  let refused = false; try { call(); } catch (e) { refused = e instanceof TypeError; }"
+        "  if (!refused) throw new Error(label + ' accepted a view that is out of bounds');"
+        "}"
+        "console.log('host_mismatch: a view that is out of bounds over a resizable buffer is refused, as a detached one is');"
+    )
+    for backend in ("native", "wasm"):
+        subprocess.run(["node", "-e", probe, str((Path(dist) / "node" / "oa").resolve())], check=True, env={**os.environ, "OA_BACKEND": backend})
+
+
 def main():
     web_facade_without_fetch(sys.argv[1])
     web_facade_response_subclass(sys.argv[1])
@@ -203,6 +269,9 @@ def main():
     raw_call_arguments(sys.argv[1])
     wrong_host(sys.argv[1])
     unusable_native_file(sys.argv[1])
+    schema_mismatch(sys.argv[1])
+    wasm_memory_is_returned(sys.argv[1])
+    resizable_view(sys.argv[1])
     return 0
 
 

@@ -2,7 +2,7 @@
 import struct
 import sys
 from array import array
-from typing import Any, List
+from typing import Any, List, NoReturn, Tuple, Union, cast
 
 from . import _oa_native
 
@@ -10,6 +10,19 @@ _NAN_BITS = 0x7FF8000000000000
 _BIG_ENDIAN = sys.byteorder == "big"
 _native_call = _oa_native.call
 _unpack_i64 = struct.Struct("<q").unpack_from
+
+# The fingerprint of the schema this package was generated from. The native module answers a reserved operation with the fingerprint of the schema it was built from, so a module from another build is refused when the package is imported and not by its first wrong answer.
+_SCHEMA_DIGEST = @@SCHEMA_DIGEST@@
+_SCHEMA_DIGEST_OP = 0x7FFFFFFF
+
+
+def _check_schema() -> None:
+    response = _native_call(_SCHEMA_DIGEST_OP, b"\x07\x00\x00\x00\x00")
+    if len(response) != 10 or response[0] != 0 or response[1] != 3 or _unpack_i64(response, 2)[0] != _SCHEMA_DIGEST:
+        raise ImportError("oa: the native module was built from a different schema than this package was generated from")
+
+
+_check_schema()
 
 
 def _is_int(value: Any) -> bool:
@@ -52,7 +65,7 @@ def _put_len(out: bytearray, n: int) -> None:
     out += struct.pack("<I", n)
 
 
-def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
+def _enc(out: bytearray, value: Any, t: Tuple[Any, ...], depth: int = 1) -> None:
     # `depth` is the nesting level of the value being written, with the argument list at level 0, so an argument is at level 1 and the items of a list argument at level 2.
     kind = t[0]
     if kind == "any":
@@ -81,21 +94,22 @@ def _enc(out: bytearray, value: Any, t: tuple, depth: int = 1) -> None:
         if not issubclass(type(value), (bytes, bytearray, memoryview)):
             raise TypeError("expected bytes")
         # A bytes or bytearray is read through its own type's slicing and not memoryview(), which since Python 3.12 calls a __buffer__ method a subclass can define; a memoryview cannot be subclassed.
+        blob: Union[bytes, bytearray]
         if issubclass(type(value), bytes):
-            raw = bytes.__getitem__(value, slice(None))
+            blob = bytes.__getitem__(value, slice(None))
         elif issubclass(type(value), bytearray):
-            raw = value if type(value) is bytearray else bytearray.__getitem__(value, slice(None))
+            blob = value if type(value) is bytearray else bytearray.__getitem__(value, slice(None))
         else:
             # Only a one-dimensional view of unsigned bytes (strided included, which is copied contiguous), the same input the JavaScript facades accept as a Uint8Array (an Int8Array is refused there), and a released one is a TypeError as it is there.
             try:
-                if value.ndim != 1 or value.format != "B":
+                if value.ndim != 1 or value.format.lstrip("@=<>!") != "B":
                     raise TypeError("expected bytes")
-                raw = value.tobytes()
+                blob = value.tobytes()
             except ValueError:
                 raise TypeError("expected bytes") from None
         out.append(6)
-        _put_len(out, raw.nbytes if type(raw) is memoryview else len(raw))
-        out += raw
+        _put_len(out, len(blob))
+        out += blob
     elif kind == "list" and not issubclass(type(value), (list, tuple)):
         raise TypeError("expected a list")
     elif kind == "list" and t[1] == ("f64",):
@@ -273,12 +287,12 @@ def _result(response: bytes) -> Any:
     return value
 
 
-def _bad_result() -> Any:
+def _bad_result() -> NoReturn:
     """The integer path reads a fixed-size result; a response of another type would otherwise be read as an integer."""
     raise _CLASSES.get(1, OaError)(1, "unexpected result type")
 
 
-def _fail(response: bytes) -> Any:
+def _fail(response: bytes) -> NoReturn:
     if response[0] != 1:
         raise _refuse(1, "unknown status byte")
     value = _result(response)
@@ -291,7 +305,24 @@ def _fail(response: bytes) -> Any:
     raise _CLASSES.get(code, OaError)(code, message)
 
 
-def _call(op: int, types: tuple, args: tuple) -> Any:
+def _conforms(value: Any, t: Tuple[Any, ...]) -> bool:
+    """Whether a decoded result has the type the schema declares for it."""
+    kind = t[0]
+    if kind == "any":
+        return True
+    if kind == "i64":
+        return type(value) is int
+    if kind == "f64":
+        return type(value) is float
+    if kind == "string":
+        return type(value) is str
+    if kind == "bytes":
+        return type(value) is bytes
+    return type(value) is list and all(_conforms(item, t[1]) for item in value)
+
+
+# `_call` returns Any because its result type is data; the generated functions cast it to the type the schema declares, which `_conforms` has just checked at run time, so the cast states what is already verified.
+def _call(op: int, types: Tuple[Any, ...], args: Tuple[Any, ...], result: Tuple[Any, ...]) -> Any:
     out = bytearray([7])
     _put_len(out, len(args))
     for value, t in zip(args, types):
@@ -300,7 +331,10 @@ def _call(op: int, types: tuple, args: tuple) -> Any:
     if not response:
         raise _refuse(1, "empty response")
     if response[0] == 0:
-        return _result(response)
+        value = _result(response)
+        if not _conforms(value, result):
+            _bad_result()
+        return value
     return _fail(response)
 
 
