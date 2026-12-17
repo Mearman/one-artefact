@@ -2,7 +2,7 @@
 import struct
 import sys
 from array import array
-from typing import Any, List, NoReturn, Tuple, Union, cast
+from typing import Any, Dict, List, NoReturn, Tuple, Type, Union, cast
 
 from . import _oa_native
 
@@ -50,7 +50,7 @@ class OaError(Exception):
 
 @@ERROR_CLASSES@@
 
-_CLASSES = {@@CLASS_TABLE@@}
+_CLASSES: Dict[int, Type[OaError]] = {@@CLASS_TABLE@@}
 
 
 # The type of an argument is its real type, never its `__class__` attribute (which an object can set to pass `isinstance`), and a scalar or byte string is read through the built-in type's own methods; containers are read through their iteration, which a subclass can override, and their count is taken from the items written, so a frame always agrees with what was iterated, never the argument's, because a subclass may override an operation (encode, a comparison) so that it disagrees with the value it holds, and what is checked must be what is written.
@@ -208,7 +208,8 @@ _MAX_VALUES = 1 << 22
 
 
 def _refuse(code: int, message: str) -> Exception:
-    return _CLASSES.get(code, OaError)(code, message)
+    error_class: Type[OaError] = _CLASSES.get(code, OaError)
+    return error_class(code, message)
 
 
 def _text(raw: bytes) -> str:
