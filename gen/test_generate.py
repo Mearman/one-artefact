@@ -33,7 +33,7 @@ def schema_with(*operations):
 
 def generate_with_digest(schema, out_dir):
     """Generates with the fingerprint of the schema's own JSON text, as the command line does with the file's text."""
-    generate.generate(schema, out_dir, generate.schema_digest(json.dumps(schema)))
+    generate.generate(schema, out_dir, generate.schema_digest(json.dumps(schema).encode("utf-8")))
 
 class GeneratedCodeParses(unittest.TestCase):
     def check(self, schema):
@@ -159,7 +159,7 @@ class FacadeNestingLimit(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             generate_with_digest(schema_with(operation("items", [("values", "list<any>")])), work)
             # The facade imports its native module and asks it for its schema fingerprint, but encoding needs nothing else, so a stand-in that answers that one question is enough.
-            digest = generate.schema_digest(json.dumps(schema_with(operation("items", [("values", "list<any>")]))))
+            digest = generate.schema_digest(json.dumps(schema_with(operation("items", [("values", "list<any>")]))).encode("utf-8"))
             (Path(work) / "python" / "oa" / "_oa_native.py").write_text(
                 "import struct\n\n\ndef call(op, payload, *rest):\n    return b'\\x00\\x03' + struct.pack('<q', %d)\n" % digest,
                 encoding="utf-8",
@@ -178,6 +178,20 @@ class FacadeNestingLimit(unittest.TestCase):
                 sys.path.remove(str(Path(work) / "python"))
                 for name in [name for name in sys.modules if name == "oa" or name.startswith("oa.")]:
                     del sys.modules[name]
+
+
+class SchemaFingerprintCoversTheFileAsItIsOnDisk(unittest.TestCase):
+    """The core hashes the schema file's bytes, so a checkout that translates line endings must not change what the generator bakes into the facades."""
+
+    def test_the_fingerprint_follows_the_bytes_not_the_decoded_text(self):
+        schema = json.dumps(schema_with(operation("items", [("values", "list<any>")])), indent=2)
+        with tempfile.TemporaryDirectory() as work:
+            for label, text in (("lf", schema), ("crlf", schema.replace("\n", "\r\n"))):
+                source = Path(work) / (label + ".json")
+                source.write_bytes(text.encode("utf-8"))
+                subprocess.run([sys.executable, str(Path(generate.__file__)), str(source), str(Path(work) / label)], check=True)
+                facade = (Path(work) / label / "python" / "oa" / "__init__.py").read_text(encoding="utf-8")
+                self.assertIn("_SCHEMA_DIGEST = %d\n" % generate.schema_digest(text.encode("utf-8")), facade)
 
 
 if __name__ == "__main__":
