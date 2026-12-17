@@ -18,14 +18,84 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
+# The deepest list nesting a schema type may have. The decoders refuse a value nested more than 64 levels (`MAX_DEPTH` in crates/core/src/wire.rs), and a request is itself a list around its arguments with a scalar at the bottom of a type, so a type any deeper could never be sent; it would also make the generated Python literal too deeply parenthesised to parse. A test ties this to the core's constant.
+MAX_TYPE_DEPTH = 60
+SCALAR_TYPES = ("i64", "f64", "string", "bytes", "any")
+
+
+def type_problem(text):
+    """Why a schema type string is not one the generator can use, or None when it is."""
+    if not isinstance(text, str):
+        return "is not a string"
+    depth = 0
+    text = text.strip()
+    while text.startswith("list<") and text.endswith(">"):
+        depth += 1
+        text = text[5:-1].strip()
+    if text not in SCALAR_TYPES:
+        return "is not a scalar type (%s) inside list<...>" % ", ".join(SCALAR_TYPES)
+    if depth > MAX_TYPE_DEPTH:
+        return "nests lists more than %d deep" % MAX_TYPE_DEPTH
+    return None
+
+
 def parse_type(text):
-    """Parses 'list<f64>' into the nested tuple ('list', ('f64',))."""
+    """Parses 'list<f64>' into the nested tuple ('list', ('f64',)); the text has passed `type_problem`."""
     text = text.strip()
     if text.startswith("list<") and text.endswith(">"):
         return ("list", parse_type(text[5:-1]))
-    if text in ("i64", "f64", "string", "bytes", "any"):
-        return (text,)
-    raise SystemExit("unknown type in schema: " + text)
+    return (text,)
+
+
+def shape_problems(schema):
+    """The ways the schema's JSON structure is not the one every later check reads, named by field; later checks read the fields freely once this is empty."""
+    problems = []
+    if not isinstance(schema, dict):
+        return ["the schema is not a JSON object"]
+    for key in ("errors", "operations"):
+        if not isinstance(schema.get(key), list):
+            problems.append("%r is missing or not a list" % key)
+    if problems:
+        return problems
+
+    def string_field(owner, label, key):
+        if not isinstance(owner.get(key), str):
+            problems.append("%s has no string %r" % (label, key))
+
+    for index, error in enumerate(schema["errors"]):
+        label = "errors[%d]" % index
+        if not isinstance(error, dict):
+            problems.append("%s is not an object" % label)
+            continue
+        string_field(error, label, "name")
+        string_field(error, label, "doc")
+        if "code" not in error:
+            problems.append("%s has no 'code'" % label)
+    for index, op in enumerate(schema["operations"]):
+        label = "operations[%d]" % index
+        if not isinstance(op, dict):
+            problems.append("%s is not an object" % label)
+            continue
+        string_field(op, label, "name")
+        string_field(op, label, "doc")
+        if "id" not in op:
+            problems.append("%s has no 'id'" % label)
+        reason = type_problem(op.get("result"))
+        if reason:
+            problems.append("%s result %s" % (label, reason))
+        if not isinstance(op.get("params"), list):
+            problems.append("%s has no list 'params'" % label)
+            continue
+        for number, param in enumerate(op["params"]):
+            where = "%s params[%d]" % (label, number)
+            if not isinstance(param, dict):
+                problems.append("%s is not an object" % where)
+                continue
+            string_field(param, where, "name")
+            reason = type_problem(param.get("type"))
+            if reason:
+                problems.append("%s type %s" % (where, reason))
+    return problems
 
 
 PY_ANNOTATION = {"i64": "int", "f64": "float", "string": "str", "bytes": "bytes", "any": "Any"}
@@ -122,6 +192,9 @@ def reserved_names():
 
 def validate(schema):
     """Rejects a schema whose names or documentation would make a facade invalid or shadow something it relies on."""
+    shape = shape_problems(schema)
+    if shape:
+        raise SystemExit("schema rejected:\n  " + "\n  ".join(shape))
     reserved = reserved_names()
     problems = []
 
@@ -337,7 +410,10 @@ def write_package(directory, entry, source, declarations, declarations_name, mod
 def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
-    schema = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    try:
+        schema = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise SystemExit("schema rejected: the file is not valid JSON (%s)" % error)
     generate(schema, sys.argv[2], schema_digest(Path(sys.argv[1]).read_bytes()))
 
 

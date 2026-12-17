@@ -47,6 +47,10 @@ class OaError(Exception):
         super().__init__(message)
         self.code = code
 
+    def __reduce__(self) -> Tuple[Any, ...]:
+        # The constructor takes two arguments but `args` holds one, so the default would rebuild the error from the message alone; this keeps copy and pickle (a process pool re-raises an error through them) working.
+        return (type(self), (self.code, str(self)))
+
 
 @@ERROR_CLASSES@@
 
