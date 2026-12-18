@@ -15,6 +15,6 @@ Requirements served: R5 (version reach), R6 (restricted hosts), R10 (identical b
 ## Rejected alternatives
 
 - **The Component Model.** It needs a host runtime that understands components, which Node and CPython do not provide, so each consumer would depend on a transpiler or an embedded engine (https://component-model.bytecodealliance.org/, snapshot http://web.archive.org/web/20261207082917/https://component-model.bytecodealliance.org/). No source found shows one component running through both a JavaScript and a Python host.
-- **A wasm-bindgen style generated binding.** It produces JavaScript glue specific to one language, which would be a second facade to keep equal to the generated one.
+- **A wasm-bindgen style generated binding.** Its guide describes it as a tool that facilitates interactions between Wasm modules and JavaScript (https://rustwasm.github.io/docs/wasm-bindgen/, snapshot http://web.archive.org/web/20260924042053/https://rustwasm.github.io/docs/wasm-bindgen/), so its glue is for JavaScript only. A second facade would have to be kept equal to the generated one, and this module needs no glue because it has no imports.
 - **Shipping the compiler's output unlowered.** Fails on the engines above.
 - **Compiling the wasm to JavaScript for engines without wasm.** Not evaluated: every Node release in the matrix has a wasm engine.

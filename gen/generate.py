@@ -8,7 +8,9 @@ Usage: generate.py <schema.json> <output directory>
 The output directory receives python/oa, node/oa and web/oa.
 """
 import ast
+import contextlib
 import errno
+import hashlib
 import json
 import keyword
 import os
@@ -458,7 +460,7 @@ def read_schema_file(path):
 
 
 def write_files(files, root):
-    """Writes every generated file, or none of them when a destination is unusable. `files` maps each path to its text, and `root` is the output directory, which may itself be a link. A path that cannot be written (an ancestor that is a file, a target that is a directory, a directory that is not writable) is refused before anything is written, and a write that still fails afterwards removes the files and directories this call created. A file that already existed is overwritten in place and not restored."""
+    """Writes every generated file, or none of them when a destination is unusable. `files` maps each path to its text, and `root` is the output directory, which may itself be a link. A path that cannot be written (an ancestor that is a file, a target that is a directory, a directory that is not writable) is refused before anything is written, and a write that still fails afterwards removes the files and directories this call created. A file that already existed is overwritten in place and not restored. Two runs into one output directory never overlap (see `output_lock`)."""
     for path in files:
         # A link is refused whatever it points at, at the file and at every directory beneath the output directory, so the generator never writes outside the directory it was given and never removes a link it did not create. A file with other hard links is refused for the same reason: writing it would change those too.
         for part in [path, *path.parents]:
@@ -483,23 +485,43 @@ def write_files(files, root):
                 if not os.access(ancestor, os.W_OK | os.X_OK):
                     raise PermissionError(errno.EACCES, "the directory is not writable", str(ancestor))
                 break
-    created = []
+    with output_lock(root):
+        created = []
+        try:
+            for path in files:
+                missing = [parent for parent in reversed(path.parents) if not parent.exists()]
+                for parent in missing:
+                    parent.mkdir()
+                    created.append(parent)
+                if not os.path.lexists(path):
+                    created.append(path)
+                path.write_text(files[path], encoding="utf-8")
+        except OSError:
+            for entry in reversed(created):
+                # A failed removal must not replace the error that caused the rollback.
+                with contextlib.suppress(OSError):
+                    if entry.is_dir():
+                        entry.rmdir()
+                    else:
+                        entry.unlink(missing_ok=True)
+            raise
+
+
+@contextlib.contextmanager
+def output_lock(root):
+    """Holds an exclusive claim on the output directory `root` for one run, so that two runs never write or roll back the same files at once: a rollback removes the files its own run created, which a second run may by then have overwritten and counted as its own. The claim is a directory made beside `root` (in the nearest existing ancestor, named from a hash of the path), because creating a directory fails atomically when it exists on every platform. A second run is refused at once instead of waiting; a run killed before it released the claim leaves the directory behind, and the refusal names it so that it can be removed."""
+    anchor = root.parent
+    while not anchor.exists():
+        anchor = anchor.parent
+    lock = anchor / (".oa-generate-%s.lock" % hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16])
     try:
-        for path in files:
-            missing = [parent for parent in reversed(path.parents) if not parent.exists()]
-            for parent in missing:
-                parent.mkdir()
-                created.append(parent)
-            if not os.path.lexists(path):
-                created.append(path)
-            path.write_text(files[path], encoding="utf-8")
-    except OSError:
-        for entry in reversed(created):
-            if entry.is_dir():
-                entry.rmdir()
-            else:
-                entry.unlink(missing_ok=True)
-        raise
+        lock.mkdir()
+    except FileExistsError:
+        raise OSError(errno.EBUSY, "another generator run holds this output directory; if none is running, remove the leftover directory", str(lock)) from None
+    try:
+        yield
+    finally:
+        lock.rmdir()
 
 
 def package_files(directory, entry, source, declarations, declarations_name, module_type=False):
@@ -531,7 +553,8 @@ def main():
     try:
         text = read_schema_file(sys.argv[1])
     except OSError as error:
-        raise SystemExit("cannot read the schema file: %s" % error)
+        # A read error carries the descriptor and not the path, so the path is added.
+        raise SystemExit("cannot read the schema file %s: %s" % (sys.argv[1], error.strerror or error))
     if len(text) > MAX_SCHEMA_BYTES:
         raise SystemExit("schema rejected: the file is larger than %d bytes" % MAX_SCHEMA_BYTES)
     try:
