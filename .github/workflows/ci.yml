@@ -68,6 +68,7 @@ jobs:
           - { os: windows-latest, python: '3.10', node: '16' }
           - { os: windows-latest, python: '3.12', node: '20' }
           - { os: windows-latest, python: '3.14', node: '24' }
+          - { os: macos-latest, python: '3.8', node: '16' }
           - { os: macos-latest, python: '3.10', node: '18' }
           - { os: macos-latest, python: '3.14', node: '24' }
     steps:
