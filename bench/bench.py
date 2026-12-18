@@ -12,7 +12,7 @@ REPEATS = 7
 
 
 def per_call(statement, calls, **names):
-    """Times `statement` in a loop that contains it directly, so the loop adds one iteration and nothing else. The loop is compiled from source with `names` as local variables; wrapping the call in a lambda or passing a function would add a second call to every timing, which is most of the cost of an empty call and so distorts every ratio to one."""
+    """Times `statement` in a loop that contains it directly, so the loop adds one iteration and nothing else. The loop is compiled from source with `names` as local variables; wrapping the call in a lambda or passing a function would add a second call to every timing, which adds about half as much again to the cost of an empty call and so distorts every ratio to one."""
     namespace = {}
     exec("def run(count, %s):\n    for _ in range(count):\n        %s\n" % (", ".join(names) or "unused", statement), namespace)
     run = namespace["run"]

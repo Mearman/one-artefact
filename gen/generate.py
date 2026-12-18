@@ -10,7 +10,6 @@ The output directory receives python/oa, node/oa and web/oa.
 import ast
 import contextlib
 import errno
-import hashlib
 import json
 import keyword
 import os
@@ -61,11 +60,12 @@ def type_problem(text):
     text = text.strip()
     while text.startswith("list<") and text.endswith(">"):
         depth += 1
+        if depth > MAX_TYPE_DEPTH:
+            # Stops at the limit, because peeling every level of a very deep type would copy the rest of the text at each one.
+            return "nests lists more than %d deep" % MAX_TYPE_DEPTH
         text = text[5:-1].strip()
     if text not in SCALAR_TYPES:
         return "is not a scalar type (%s) inside list<...>" % ", ".join(SCALAR_TYPES)
-    if depth > MAX_TYPE_DEPTH:
-        return "nests lists more than %d deep" % MAX_TYPE_DEPTH
     return None
 
 
@@ -459,8 +459,12 @@ def read_schema_file(path):
         os.close(descriptor)
 
 
+# The claim a run holds inside the output directory while it writes; the file is created exclusively, which is atomic on every platform, and removed when the run ends. A run killed before it could remove it leaves it behind, and the refusal names it.
+LOCK_NAME = ".oa-generate.lock"
+
+
 def write_files(files, root):
-    """Writes every generated file, or none of them when a destination is unusable. `files` maps each path to its text, and `root` is the output directory, which may itself be a link. A path that cannot be written (an ancestor that is a file, a target that is a directory, a directory that is not writable) is refused before anything is written, and a write that still fails afterwards removes the files and directories this call created. A file that already existed is overwritten in place and not restored. Two runs into one output directory never overlap (see `output_lock`)."""
+    """Writes every generated file, or none of them when a destination is unusable. `files` maps each path to its text, and `root` is the output directory, which may itself be a link. A path that cannot be written (an ancestor that is a file, a target that is a directory, a directory that is not writable) is refused before anything is written, and a write that still fails afterwards removes the files and directories this call created. A file that already existed is overwritten in place and not restored. Two runs into one output directory never overlap: each holds the file `LOCK_NAME` inside the directory while it writes, so every spelling of the directory (a link to it, a relative path) names the same claim, and a run that finds the claim held is refused without touching the directory."""
     for path in files:
         # A link is refused whatever it points at, at the file and at every directory beneath the output directory, so the generator never writes outside the directory it was given and never removes a link it did not create. A file with other hard links is refused for the same reason: writing it would change those too.
         for part in [path, *path.parents]:
@@ -485,43 +489,46 @@ def write_files(files, root):
                 if not os.access(ancestor, os.W_OK | os.X_OK):
                     raise PermissionError(errno.EACCES, "the directory is not writable", str(ancestor))
                 break
-    with output_lock(root):
-        created = []
+    created = []
+    held = False
+    try:
+        for parent in reversed(root.parents):
+            if not parent.exists():
+                parent.mkdir()
+                created.append(parent)
         try:
-            for path in files:
-                missing = [parent for parent in reversed(path.parents) if not parent.exists()]
-                for parent in missing:
+            root.mkdir()
+            created.append(root)
+        except FileExistsError:
+            pass
+        claim = root / LOCK_NAME
+        try:
+            os.close(os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            raise OSError(errno.EBUSY, "another generator run holds this output directory; if none is running, remove the leftover file", str(claim)) from None
+        held = True
+        for path in files:
+            for parent in reversed(path.parents):
+                if not parent.exists():
                     parent.mkdir()
                     created.append(parent)
-                if not os.path.lexists(path):
-                    created.append(path)
-                path.write_text(files[path], encoding="utf-8")
-        except OSError:
-            for entry in reversed(created):
-                # A failed removal must not replace the error that caused the rollback.
-                with contextlib.suppress(OSError):
-                    if entry.is_dir():
-                        entry.rmdir()
-                    else:
-                        entry.unlink(missing_ok=True)
-            raise
-
-
-@contextlib.contextmanager
-def output_lock(root):
-    """Holds an exclusive claim on the output directory `root` for one run, so that two runs never write or roll back the same files at once: a rollback removes the files its own run created, which a second run may by then have overwritten and counted as its own. The claim is a directory made beside `root` (in the nearest existing ancestor, named from a hash of the path), because creating a directory fails atomically when it exists on every platform. A second run is refused at once instead of waiting; a run killed before it released the claim leaves the directory behind, and the refusal names it so that it can be removed."""
-    anchor = root.parent
-    while not anchor.exists():
-        anchor = anchor.parent
-    lock = anchor / (".oa-generate-%s.lock" % hashlib.sha256(str(root).encode("utf-8")).hexdigest()[:16])
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise OSError(errno.EBUSY, "another generator run holds this output directory; if none is running, remove the leftover directory", str(lock)) from None
-    try:
-        yield
-    finally:
-        lock.rmdir()
+            if not os.path.lexists(path):
+                created.append(path)
+            path.write_text(files[path], encoding="utf-8")
+        claim.unlink()
+        held = False
+    except OSError:
+        # A failed removal must not replace the error that caused the rollback.
+        with contextlib.suppress(OSError):
+            if held:
+                claim.unlink()
+        for entry in reversed(created):
+            with contextlib.suppress(OSError):
+                if entry.is_dir():
+                    entry.rmdir()
+                else:
+                    entry.unlink(missing_ok=True)
+        raise
 
 
 def package_files(directory, entry, source, declarations, declarations_name, module_type=False):
