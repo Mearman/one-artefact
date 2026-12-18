@@ -14,7 +14,7 @@ python3 experiments/link_time.py
 
 ## Python
 
-The baseline for a call is an empty Python function call. Each timing runs in a loop compiled with its statement inline, so no harness call is added to the baseline or to the measured call (a lambda around each would roughly double the cost of an empty call and shrink every call ratio). Ratios for a call that moves almost no data vary by a factor of two or three between runs, so those rows are ranges. The baseline for a payload is one copy of the same bytes, the least any call that returns them can do, and for a float list it is `sum()` over the same list.
+The baseline for a call is an empty Python function call. Each timing runs in a loop compiled with its statement inline, so no harness call is added to the baseline or to the measured call (a lambda around each would add about half as much again to the cost of an empty call and shrink every call ratio). Ratios for a call that moves almost no data vary by a factor of two or three between runs, so those rows are ranges. The baseline for a payload is one copy of the same bytes, the least any call that returns them can do, and for a float list it is `sum()` over the same list.
 
 | Measurement | Ratio |
 | --- | --- |
@@ -73,7 +73,7 @@ A call that moves almost no data costs tens of times its baseline because a call
 
 ## Process boundary
 
-Multiples of the in-process native call for the same request, with a worker that does no work (`cat`) so the figures are lower bounds. The script needs POSIX `cat` and `true` and prints `skipped` and exits 0 where they are missing, as on Windows, so the process-boundary figures come from POSIX runs only.
+Multiples of the in-process native call for the same request, with a worker that does no work (`cat`) so the figures are lower bounds. The script needs POSIX `cat` and `true` and prints `skipped` and exits 0 on Windows, so the process-boundary figures come from POSIX runs only.
 
 | Measurement | Ratio |
 | --- | --- |

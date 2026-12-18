@@ -360,6 +360,13 @@ class UnusableSchemaFiles(unittest.TestCase):
         self.assertIn("cannot read the schema file", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_a_directory_given_as_the_schema_file_is_refused_by_its_path(self):
+        with tempfile.TemporaryDirectory() as work:
+            result = self.run_generator(Path(work), Path(work) / "out")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(str(work), result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_an_output_path_that_cannot_be_created_is_refused_by_name(self):
         with tempfile.TemporaryDirectory() as work:
             blocker = Path(work) / "blocker"
@@ -410,6 +417,41 @@ class UnusableSchemaFiles(unittest.TestCase):
             finally:
                 Path.write_text = real
             self.assertEqual(list(Path(work).iterdir()), [], "the directories and files the run created are gone")
+
+    def test_a_second_run_into_a_directory_in_use_is_refused_without_touching_it(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work) / "out"
+            target = root / "a.txt"
+            with generate.output_lock(root):
+                with self.assertRaises(OSError) as raised:
+                    generate.write_files({target: "second"}, root)
+                self.assertEqual(raised.exception.errno, errno.EBUSY)
+            self.assertFalse(root.exists(), "the refused run wrote nothing")
+            generate.write_files({target: "after"}, root)
+            self.assertEqual(target.read_text(encoding="utf-8"), "after", "the claim is released when a run ends")
+
+    def test_a_failed_removal_during_the_rollback_does_not_hide_the_original_error(self):
+        with tempfile.TemporaryDirectory() as work:
+            first = Path(work) / "new" / "a.txt"
+            second = Path(work) / "new" / "b.txt"
+            real_write = Path.write_text
+            real_unlink = Path.unlink
+
+            def failing_write(path, *args, **kwargs):
+                if path == second:
+                    raise OSError(errno.ENOSPC, "no space left", str(path))
+                return real_write(path, *args, **kwargs)
+
+            def failing_unlink(path, *args, **kwargs):
+                raise OSError(errno.EBUSY, "in use", str(path))
+
+            Path.write_text, Path.unlink = failing_write, failing_unlink
+            try:
+                with self.assertRaises(OSError) as raised:
+                    generate.write_files({first: "a", second: "b"}, Path(work))
+            finally:
+                Path.write_text, Path.unlink = real_write, real_unlink
+            self.assertEqual(raised.exception.errno, errno.ENOSPC)
 
 
 class GeneratedCodeTypeChecks(unittest.TestCase):

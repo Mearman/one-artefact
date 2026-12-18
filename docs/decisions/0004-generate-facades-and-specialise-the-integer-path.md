@@ -14,4 +14,4 @@ Requirements served: R2 (native speed), R4 (no hand-written per-API glue), R10 (
 
 - **Hand-written facades.** Drift between languages, and every new operation costs two edits.
 - **A generic codec only.** Measured above: most of a small call.
-- **Specialising every operation.** Strings, bytes and lists need length-dependent framing, and a precompiled struct gains little there (reasoned from the framing, not measured; a comparison of the generic and a specialised string path in `bench/bench.py` would change the verdict if it showed a clear gain). The generic path stays the single implementation for them, so the specialisation is a small, separate branch.
+- **Specialising every operation.** Strings, bytes and lists need length-dependent framing, so one precompiled `struct` cannot describe them: the format of a precompiled struct is fixed when it is built, and these values change length from call to call. That is a reason by construction and no cost comparison is claimed. The generic path stays the single implementation for them, so the specialisation is a small, separate branch.
