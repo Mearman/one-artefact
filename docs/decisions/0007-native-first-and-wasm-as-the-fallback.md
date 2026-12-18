@@ -17,5 +17,5 @@ The conformance suite passes on both backends, so the choice never changes a res
 ## Rejected alternatives
 
 - **Choosing per call by payload size.** It keeps both backends loaded, adds a branch to every call and makes timing depend on the argument, and the measurement above shows no call where wasm wins by more than the spread. Revisit if a measurement finds one.
-- **Wasm first.** Slower in the median of every measured call, most for the large echoes, and level with native in some rounds of the small ones.
+- **Wasm first.** Slower in the median of every run for the facade `add`, the 64 KiB and 4 MiB echoes and the two float sums, most for the large echoes. The 1 KiB echo does not separate the two backends, so wasm first would gain nothing measurable there and would cost the rows above.
 - **A wasm backend for Python.** It needs a WebAssembly engine in the consumer, and the Python standard library index lists none (https://docs.python.org/3/library/index.html, snapshot http://web.archive.org/web/20261217190809/https://docs.python.org/3/library/index.html), so it would be a third-party dependency, which R8 forbids. See [architecture](../architecture.md) for what that leaves unsupported.
