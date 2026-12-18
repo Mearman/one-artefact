@@ -422,13 +422,35 @@ class UnusableSchemaFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work) / "out"
             target = root / "a.txt"
-            with generate.output_lock(root):
-                with self.assertRaises(OSError) as raised:
-                    generate.write_files({target: "second"}, root)
-                self.assertEqual(raised.exception.errno, errno.EBUSY)
-            self.assertFalse(root.exists(), "the refused run wrote nothing")
+            root.mkdir()
+            (root / generate.LOCK_NAME).write_text("", encoding="utf-8")
+            with self.assertRaises(OSError) as raised:
+                generate.write_files({target: "second"}, root)
+            self.assertEqual(raised.exception.errno, errno.EBUSY)
+            self.assertEqual([entry.name for entry in root.iterdir()], [generate.LOCK_NAME], "the refused run wrote and removed nothing")
+            (root / generate.LOCK_NAME).unlink()
             generate.write_files({target: "after"}, root)
-            self.assertEqual(target.read_text(encoding="utf-8"), "after", "the claim is released when a run ends")
+            self.assertEqual(target.read_text(encoding="utf-8"), "after")
+            self.assertEqual([entry.name for entry in root.iterdir()], ["a.txt"], "the claim is released when a run ends")
+
+    def test_a_link_to_a_directory_in_use_names_the_same_claim(self):
+        with tempfile.TemporaryDirectory() as work:
+            real = Path(work) / "real"
+            real.mkdir()
+            (real / generate.LOCK_NAME).write_text("", encoding="utf-8")
+            alias = Path(work) / "alias"
+            try:
+                alias.symlink_to(real, target_is_directory=True)
+            except OSError:
+                self.skipTest("symbolic links are not available here")
+            with self.assertRaises(OSError) as raised:
+                generate.write_files({alias / "a.txt": "x"}, alias)
+            self.assertEqual(raised.exception.errno, errno.EBUSY)
+
+    def test_a_type_nested_past_the_limit_is_refused_at_the_limit_without_peeling_every_level(self):
+        # The text inside is not a scalar, so only a check that stops at the limit reports the depth: peeling all the levels first would copy the rest of the text at each one.
+        text = "list<" * (generate.MAX_TYPE_DEPTH + 340) + "bogus" + ">" * (generate.MAX_TYPE_DEPTH + 340)
+        self.assertIn("nests lists more than", generate.type_problem(text))
 
     def test_a_failed_removal_during_the_rollback_does_not_hide_the_original_error(self):
         with tempfile.TemporaryDirectory() as work:
