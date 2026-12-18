@@ -2,7 +2,7 @@
 
 ## Decision
 
-`gen/generate.py` emits each facade from `schema/api.json`. A generic codec in `gen/templates` serves every operation. An operation whose parameters and result are all 64-bit integers is instead framed with one precompiled `struct` in Python and one reused `DataView` in Node.
+`gen/generate.py` emits each facade from `schema/api.json`. A generic codec in `gen/templates` serves every operation. An operation with at least one parameter, whose parameters and result are all 64-bit integers, is instead framed with one precompiled `struct` in Python and one reused `DataView` in Node.
 
 Requirements served: R2 (native speed), R4 (no hand-written per-API glue), R10 (identical behaviour).
 
