@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -236,6 +237,54 @@ class UnusableSchemaFiles(unittest.TestCase):
                 self.assertEqual(sorted(path.name for path in watched.iterdir()), outside_before, "nothing is written outside the output directory")
                 if label == "a hard-linked file":
                     self.assertEqual((Path(work) / "shared.js").read_text(encoding="utf-8"), "shared")
+
+    @unittest.skipUnless(os.name == "posix", "pipes as files are a POSIX matter")
+    def test_a_pipe_as_the_schema_file_never_hangs_and_still_reads_from_a_writer(self):
+        import threading
+
+        with tempfile.TemporaryDirectory() as work:
+            pipe = Path(work) / "schema.pipe"
+            os.mkfifo(str(pipe))
+            out = Path(work) / "out"
+            # No process has the pipe open for writing: it reads as empty and the schema is refused, where a blocking open waits for a writer forever.
+            result = subprocess.run([sys.executable, str(HERE / "generate.py"), str(pipe), str(out)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 1, result.stderr[-300:])
+            self.assertIn("not valid JSON", result.stderr)
+            self.assertFalse(out.exists())
+
+            # A writer that supplies the schema (what process substitution does) is still read.
+            def write():
+                with open(str(pipe), "w", encoding="utf-8") as handle:
+                    handle.write(json.dumps(BASE))
+
+            writer = threading.Thread(target=write)
+            writer.start()
+            try:
+                result = subprocess.run([sys.executable, str(HERE / "generate.py"), str(pipe), str(out)], capture_output=True, text=True, timeout=60)
+            finally:
+                writer.join(timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr[-300:])
+            self.assertTrue((out / "python" / "oa" / "__init__.py").is_file())
+
+    def test_a_windows_directory_junction_is_recognised_as_a_link(self):
+        import types
+
+        junction = types.SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_DIRECTORY, st_reparse_tag=generate.IO_REPARSE_TAG_MOUNT_POINT)
+        other_reparse_point = types.SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT, st_reparse_tag=0x9000001A)
+        plain_directory = types.SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_DIRECTORY, st_reparse_tag=0)
+        self.assertTrue(generate.is_junction(junction))
+        self.assertFalse(generate.is_junction(other_reparse_point))
+        self.assertFalse(generate.is_junction(plain_directory))
+        self.assertFalse(generate.is_junction(os.lstat(HERE)), "a POSIX result has no Windows attributes")
+
+    def test_a_path_through_a_missing_directory_and_back_out_names_the_directory_it_means(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "schema.json"
+            source.write_text(json.dumps(BASE), encoding="utf-8")
+            result = subprocess.run([sys.executable, str(HERE / "generate.py"), str(source), "missing/.."], capture_output=True, text=True, timeout=60, cwd=work)
+            self.assertEqual(result.returncode, 0, result.stderr[-300:])
+            self.assertTrue((Path(work) / "python" / "oa" / "__init__.py").is_file())
+            self.assertFalse((Path(work) / "missing").exists())
 
     @unittest.skipUnless(os.name == "posix", "pipes and sockets as files are a POSIX matter")
     def test_a_pipe_or_a_socket_where_a_generated_file_goes_is_refused_without_writing_or_hanging(self):

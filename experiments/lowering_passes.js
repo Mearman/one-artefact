@@ -1,4 +1,4 @@
-// Measures which of the wasm lowering passes an engine needs: the module is lowered with each pass left out in turn, and each result is compiled with `new WebAssembly.Module`.
+// Measures which of the wasm lowering passes and flags an engine needs: the module is lowered with each pass left out in turn, and each result is compiled with `new WebAssembly.Module`.
 //
 // Usage:
 //   node lowering_passes.js produce <unlowered .wasm> <directory>   writes one module per left-out pass (needs wasm-opt from Binaryen on PATH)
@@ -14,6 +14,7 @@ const PASSES = {
   'memory-copy-fill': '--llvm-memory-copy-fill-lowering',
   signext: '--signext-lowering',
   'nontrapping-fptoint': '--llvm-nontrapping-fptoint-lowering',
+  'mvp-features': '--mvp-features',
 };
 
 const [mode, first, second] = process.argv.slice(2);
@@ -21,8 +22,10 @@ const [mode, first, second] = process.argv.slice(2);
 if (mode === 'produce') {
   fs.mkdirSync(second, { recursive: true });
   for (const left of Object.keys(PASSES)) {
-    const args = [first, '-O3', '--mvp-features', ...Object.keys(PASSES).filter((name) => name !== left).map((name) => PASSES[name]), '-o', path.join(second, 'without-' + left + '.wasm')];
-    const run = childProcess.spawnSync('wasm-opt', args, { encoding: 'utf8', shell: process.platform === 'win32' });
+    const args = [first, '-O3', ...Object.keys(PASSES).filter((name) => name !== left).map((name) => PASSES[name]), '-o', path.join(second, 'without-' + left + '.wasm')];
+    // On Windows wasm-opt is a .cmd shim, which only a shell runs, and a shell joins the arguments without quoting them.
+    const windows = process.platform === 'win32';
+    const run = childProcess.spawnSync('wasm-opt', windows ? args.map((argument) => '"' + argument + '"') : args, { encoding: 'utf8', shell: windows });
     if (run.status !== 0) {
       console.error('wasm-opt failed without the ' + left + ' pass: ' + (run.stderr || String(run.error)).split('\n')[0]);
       process.exit(1);
