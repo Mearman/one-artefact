@@ -24,6 +24,9 @@ HERE = Path(__file__).resolve().parent
 # The deepest list nesting a schema type may have. The decoders refuse a value nested more than 64 levels (`MAX_DEPTH` in crates/core/src/wire.rs), and a request is itself a list around its arguments with a scalar at the bottom of a type, so a type nested more than about 63 deep could never be sent. The limit is a chosen margin below that, and a deeper type would also make the generated Python literal too deeply parenthesised to parse. A test ties this to the core's constant.
 MAX_TYPE_DEPTH = 60
 
+# The most parameters one operation may have. A generated JavaScript function declares each parameter by name, and an engine refuses a function with too many (V8 stops at 65534, an older engine may stop sooner), so a schema past this chosen margin is refused instead of yielding a facade that does not parse. A test generates an operation at the limit and runs each supported checker over it.
+MAX_PARAMETERS = 1000
+
 # The Python builtins a schema identifier must avoid, written out so that the verdict on a schema does not depend on the interpreter that runs the generator (`dir(builtins)` differs between versions, and with the site module). A builtin added to Python later than this list is accepted on every interpreter alike; a test requires every builtin the generated code itself uses to be in the list.
 PYTHON_BUILTINS = frozenset(
     """
@@ -115,6 +118,9 @@ def shape_problems(schema):
             problems.append("%s result %s" % (label, reason))
         if not isinstance(op.get("params"), list):
             problems.append("%s has no list 'params'" % label)
+            continue
+        if len(op["params"]) > MAX_PARAMETERS:
+            problems.append("%s has more than %d parameters" % (label, MAX_PARAMETERS))
             continue
         for number, param in enumerate(op["params"]):
             where = "%s params[%d]" % (label, number)

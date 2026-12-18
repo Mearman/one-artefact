@@ -25,7 +25,7 @@ A map keeps its entries in insertion order, which keeps encoding deterministic.
 
 Where a value of any type is expected, the JavaScript facades write `undefined`, and a hole in an array, as null (a typed parameter or list element refuses them), since JavaScript has both and the wire format has one absent value; the Python facade has no such value.
 
-An integer and a float are different values on the wire, so a facade writes an integer where the schema says `i64` and a float where it says `f64`, and refuses the other kind. Python's own type checkers treat an `int` as acceptable where `float` is declared, so the generated annotation of an `f64` parameter does not catch an `int`; the facade refuses it when it is called.
+An integer and a float are different values on the wire, so a facade writes an integer where the schema says `i64` and a float where it says `f64`, and refuses the other kind. Python's typing rules treat an `int` as acceptable where `float` is declared (https://peps.python.org/pep-0484/ "The numeric tower", snapshot http://web.archive.org/web/20261215123938/https://peps.python.org/pep-0484/), so the generated annotation of an `f64` parameter does not catch an `int`; the facade refuses it when it is called.
 
 ## Requests and responses
 

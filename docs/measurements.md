@@ -14,7 +14,7 @@ python3 experiments/link_time.py
 
 ## Python
 
-The baseline for a call is an empty Python function call. Each timing runs in a loop compiled with its statement inline, so no harness call is added to the baseline or to the measured call (a lambda around each would add about half as much again to the cost of an empty call and shrink every call ratio). Ratios for a call that moves almost no data vary between runs, by about a tenth for the facade `add` and by more for the smallest payloads, so those rows are ranges. The baseline for a payload is one copy of the same bytes, the least any call that returns them can do, and for a float list it is `sum()` over the same list.
+The baseline for a call is an empty Python function call. Each timing runs in a loop compiled with its statement inline, so no harness call is added to the baseline or to the measured call (a lambda around each would add a second call to every timing). Ratios for a call that moves almost no data vary between runs, by about a tenth for the facade `add` and by more for the smallest payloads, so those rows are ranges. The baseline for a payload is one copy of the same bytes, the least any call that returns them can do, and for a float list it is `sum()` over the same list.
 
 | Measurement | Ratio |
 | --- | --- |
@@ -36,7 +36,7 @@ An echo copies its payload several times (into the request, into the core, into 
 
 ## Node
 
-The baseline for a call is adding two `bigint` values in JavaScript, with operands read from arrays by a moving index so the engine cannot fold the addition away (with constant operands the baseline measured only the timing loop). The baseline addition costs about the same as an empty call with the same operand reads, so the call ratios below are multiples of a plain function call with its argument reads, and they are not comparable with the Python call ratios. The baseline for a payload is copying the same bytes, and for a float list it is a plain loop over the same array. Each timing runs in its own copy of the timing loop, so the order of measurements does not affect a ratio. Ratios of a call that moves almost no data vary between runs, so those rows are ranges.
+The baseline for a call is adding two `bigint` values in JavaScript, with operands read from arrays by a moving index. The baseline addition costs about the same as an empty call with the same operand reads, so the call ratios below are multiples of a plain function call with its argument reads, and they are not comparable with the Python call ratios. The baseline for a payload is copying the same bytes, and for a float list it is a plain loop over the same array. Ratios of a call that moves almost no data vary between runs, so those rows are ranges.
 
 | Measurement | Native | Wasm |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ The generated facade `add` costs more than the raw call into a caller-owned buff
 
 For a raw call, returning a new Buffer costs about four to six times as much as writing into a caller-owned buffer (3.7 to 6.0 as the median of a run over ten runs, individual rounds 1.3 to 10.2). That is the comparison behind [decision 0006](decisions/0006-let-the-caller-own-the-response-buffer.md). [Decision 0007](decisions/0007-native-first-and-wasm-as-the-fallback.md) records why the native backend is the default: in every run the median over rounds puts wasm above native for the facade `add`, the 64 KiB and 4 MiB echoes and the two float sums, though some individual rounds of the float sums put them level or wasm ahead; the 1 KiB echo does not separate the backends, since its median over rounds ranged from 0.6 to 4.0 between runs and was at or below 1 in some.
 
-A call that moves almost no data costs tens of times its baseline because a call across the boundary is a function call into native code with allocation and framing on both sides, against a function call that returns its argument.
+A call that moves almost no data costs a multiple of its baseline in the table above: a call across the boundary does allocation and framing on both sides, and the baseline is a function call that returns its argument.
 
 ## Process boundary
 

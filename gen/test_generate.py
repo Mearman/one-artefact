@@ -73,6 +73,10 @@ class MalformedSchemas(unittest.TestCase):
             self.assertIn(fragment, str(caught.exception))
             self.assertEqual(list(Path(work).iterdir()), [], "nothing is written for a rejected schema")
 
+    def test_an_operation_with_more_parameters_than_the_limit_is_rejected_by_name(self):
+        too_many = [("p%d" % number, "i64") for number in range(generate.MAX_PARAMETERS + 1)]
+        self.rejected_with(schema_with(operation("many", too_many)), "has more than %d parameters" % generate.MAX_PARAMETERS)
+
     def test_every_field_of_the_wrong_json_type_or_missing_is_named(self):
         def without(path):
             schema = copy.deepcopy(BASE)
@@ -509,6 +513,11 @@ class GeneratedCodeParses(unittest.TestCase):
 
     def test_parameters_named_like_a_generated_local(self):
         self.check(schema_with(operation("local", [("response", "i64"), ("frame", "i64"), ("value", "i64")])))
+
+    def test_an_operation_with_the_most_parameters_allowed(self):
+        names = [("p%d" % number, "i64" if number % 2 else "string") for number in range(generate.MAX_PARAMETERS)]
+        self.check(schema_with(operation("many", names)))
+        self.check(schema_with(operation("many_ints", [(name, "i64") for name, _ in names])))
 
     def test_every_generated_javascript_function_checks_its_argument_count(self):
         with tempfile.TemporaryDirectory() as work:

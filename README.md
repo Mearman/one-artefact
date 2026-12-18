@@ -11,7 +11,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 ## Prerequisites
 
 - Rust (stable, installed with [rustup](https://rustup.rs)) with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
-- Python 3.8 or later, and Node 10.4 or later (the first release with `BigInt`), to run the built packages
+- Python 3.8 or later, and Node 10.4 or later (the oldest release the CI version matrix runs, with `BigInt` used by the facades), to run the built packages
 - [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
 - [TypeScript](https://www.typescriptlang.org/) on the path (`tsc`, version 5.0 or later, for `--moduleResolution bundler`), which the gate uses to compile the generated declarations: `npm install --global typescript`
 - [mypy](https://mypy-lang.org/) installed for the same `python3` the gate runs, which runs it in strict mode over the generated Python facade: `python3 -m pip install mypy`
