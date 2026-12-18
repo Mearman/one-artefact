@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 # The deepest list nesting a schema type may have. The decoders refuse a value nested more than 64 levels (`MAX_DEPTH` in crates/core/src/wire.rs), and a request is itself a list around its arguments with a scalar at the bottom of a type, so a type nested more than about 63 deep could never be sent. The limit is a chosen margin below that, and a deeper type would also make the generated Python literal too deeply parenthesised to parse. A test ties this to the core's constant.
 MAX_TYPE_DEPTH = 60
 
-# The most parameters one operation may have. A generated JavaScript function declares each parameter by name, and an engine refuses a function with too many (V8 stops at 65534, an older engine may stop sooner), so a schema past this chosen margin is refused instead of yielding a facade that does not parse. A test generates an operation at the limit and runs each supported checker over it.
+# The most parameters one operation may have. A generated JavaScript function declares each parameter by name, and an engine refuses a function with too many (V8 stops at 65534, an older engine may stop sooner), so a schema past this chosen margin is refused instead of yielding a facade that does not parse. A test generates an operation at the limit and runs the gate's Python and Node syntax checks and type checks over it.
 MAX_PARAMETERS = 1000
 
 # The Python builtins a schema identifier must avoid, written out so that the verdict on a schema does not depend on the interpreter that runs the generator (`dir(builtins)` differs between versions, and with the site module). A builtin added to Python later than this list is accepted on every interpreter alike; a test requires every builtin the generated code itself uses to be in the list.
@@ -491,7 +491,7 @@ def write_files(files, root):
         for ancestor in path.parents:
             if ancestor.exists():
                 if not ancestor.is_dir():
-                    raise NotADirectoryError(errno.ENOTDIR, "a file stands where a generated directory goes", str(ancestor))
+                    raise NotADirectoryError(errno.ENOTDIR, "something that is not a directory stands where a generated directory goes", str(ancestor))
                 if not os.access(ancestor, os.W_OK | os.X_OK):
                     raise PermissionError(errno.EACCES, "the directory is not writable", str(ancestor))
                 break

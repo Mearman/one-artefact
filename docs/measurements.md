@@ -77,8 +77,8 @@ Multiples of the in-process native call for the same request, with a worker that
 
 | Measurement | Ratio |
 | --- | --- |
-| round trip over a pipe to a long-lived worker | 26 to 28 |
-| spawn a process per call | 2,200 |
+| round trip over a pipe to a long-lived worker | 22 to 28 |
+| spawn a process per call | 1,700 to 2,300 |
 
 ## Link time against run time
 

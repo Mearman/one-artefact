@@ -14,4 +14,4 @@ Requirements served: R2 (native speed), R10 (identical behaviour).
 
 - **Tagged elements only.** Measured above: the per-element framing dominated.
 - **A separate operation for numeric arrays.** The schema would then describe the same list twice. The wire form is an encoding of the same value, so the schema stays one description.
-- **Packed forms for every numeric type now.** Only floats are in the schema's operations. Integer lists would use the same shape and are added when an operation needs them, with a measurement.
+- **Packed forms for every numeric type up front.** Integer lists would use the same shape and are added when an operation needs them, with a measurement.
