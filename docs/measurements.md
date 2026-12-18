@@ -52,7 +52,7 @@ The baseline for a call is adding two `bigint` values in JavaScript, with operan
 | sum 100,000 floats | 8.3 to 9.8 | 12 to 14 |
 | the same sum of 100,000 floats with one tagged value per element | 37 to 39 | 44 to 46 |
 
-Each range is the lowest and highest of several runs of the same script on one host (five for the Python and Node tables, ten for the backend comparison, three for the process boundary), taken in one sitting. Figures from another time or host differ in size, so the orderings are the findings: in every run the per-element rows sit above the packed rows at the sizes shown on both backends, and the generic-codec `add` sits above the specialised one. The two backends are compared against each other in the next section and not by dividing these columns, because each column is a ratio to a baseline measured in its own process.
+The generated facade `add` costs more than the raw call into a caller-owned buffer in every run, by roughly a tenth to a half, because it also checks its argument and frames the call; the two are not level. Each range is the lowest and highest of several runs of the same script on one host (five for the Python and Node tables, ten for the backend comparison, three for the process boundary), taken in one sitting. Figures from another time or host differ in size, so the orderings are the findings: in every run the per-element rows sit above the packed rows at the sizes shown on both backends, and the generic-codec `add` sits above the specialised one. The two backends are compared against each other in the next section and not by dividing these columns, because each column is a ratio to a baseline measured in its own process.
 
 ### Native against wasm, in one process
 
@@ -73,7 +73,7 @@ A call that moves almost no data costs tens of times its baseline because a call
 
 ## Process boundary
 
-Multiples of the in-process native call for the same request, with a worker that does no work (`cat`) so the figures are lower bounds.
+Multiples of the in-process native call for the same request, with a worker that does no work (`cat`) so the figures are lower bounds. The script needs POSIX `cat` and `true` and prints `skipped` and exits 0 where they are missing, as on Windows, so the process-boundary figures come from POSIX runs only.
 
 | Measurement | Ratio |
 | --- | --- |

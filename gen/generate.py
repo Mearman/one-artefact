@@ -13,6 +13,7 @@ import json
 import keyword
 import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -324,6 +325,8 @@ def js_integer_function(op, params, names):
 
 
 def generate(schema, out_dir, digest):
+    # Normalised lexically so a path such as `missing/..` names the directory it means instead of failing on the component that was never created.
+    out = Path(os.path.abspath(out_dir))
     """Writes the three facades. `digest` is the fingerprint of the schema file's bytes, from schema_digest, which each facade compares with the backend it loads."""
     validate(schema)
     errors = schema["errors"]
@@ -354,7 +357,7 @@ def generate(schema, out_dir, digest):
     py = py.replace("@@FUNCTIONS@@", "\n\n".join(functions)).replace("@@ALL@@", ", ".join(repr(n) for n in exports))
     py = py.replace("@@SCHEMA_DIGEST@@", str(digest))
     files = {}
-    py_dir = Path(out_dir) / "python" / "oa"
+    py_dir = out / "python" / "oa"
     files[py_dir / "__init__.py"] = py
     files[py_dir / "py.typed"] = ""
     # The native module is compiled, so the type checker learns its one function from a stub.
@@ -405,7 +408,7 @@ def generate(schema, out_dir, digest):
         "/** Decodes the result carried by a successful response from rawCall. */",
         "export function decodeResponse(response: Uint8Array): unknown;",
     ]
-    files.update(package_files(Path(out_dir) / "node" / "oa", "index.js", node, node_declarations, "index.d.ts"))
+    files.update(package_files(out / "node" / "oa", "index.js", node, node_declarations, "index.d.ts"))
 
     web = (HERE / "templates" / "web.mjs.tmpl").read_text(encoding="utf-8")
     web = web.replace("@@WASM_CALL@@", wasm_call).replace("@@CODEC@@", codec).replace("@@EXPORT_NAMES@@", ", ".join(names))
@@ -420,8 +423,38 @@ def generate(schema, out_dir, digest):
         "/** Fetches and instantiates the wasm module; resolves once the operations can be called. `source` defaults to oa.wasm beside the module. */",
         "export function load(source?: string | URL | Request | Response | ArrayBuffer | ArrayBufferView): Promise<void>;",
     ]
-    files.update(package_files(Path(out_dir) / "web" / "oa", "index.mjs", web, web_declarations, "index.d.mts", module_type=True))
-    write_files(files, Path(out_dir))
+    files.update(package_files(out / "web" / "oa", "index.mjs", web, web_declarations, "index.d.mts", module_type=True))
+    write_files(files, out)
+
+
+# The reparse tag of a directory junction (https://learn.microsoft.com/en-us/windows/win32/fileio/reparse-point-tags); the `stat` module defines it on Windows only.
+IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
+
+
+def is_junction(status):
+    """Whether an `lstat` result describes a Windows directory junction, which `Path.is_symlink` does not report before Python 3.12. Only Windows results carry the attributes this reads, so every other result is not a junction."""
+    return bool(getattr(status, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT) and getattr(status, "st_reparse_tag", 0) == IO_REPARSE_TAG_MOUNT_POINT
+
+
+def is_link(path):
+    """Whether `path` is a symbolic link or a directory junction (false for a path that does not exist)."""
+    return path.is_symlink() or (os.path.lexists(path) and is_junction(os.lstat(path)))
+
+
+# POSIX opens a pipe for reading only once a writer has opened it, unless the open is non-blocking; Windows has no such flag and no such pipes in the file system.
+OPEN_FOR_READING = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+
+
+def read_schema_file(path):
+    """Returns at most `MAX_SCHEMA_BYTES + 1` bytes of the file. A pipe nobody writes to reads as empty, where a plain blocking open would wait for a writer forever."""
+    descriptor = os.open(path, OPEN_FOR_READING)
+    try:
+        if hasattr(os, "O_NONBLOCK"):
+            os.set_blocking(descriptor, True)
+        with os.fdopen(descriptor, "rb", closefd=False) as handle:
+            return handle.read(MAX_SCHEMA_BYTES + 1)
+    finally:
+        os.close(descriptor)
 
 
 def write_files(files, root):
@@ -431,8 +464,8 @@ def write_files(files, root):
         for part in [path, *path.parents]:
             if part == root:
                 break
-            if part.is_symlink():
-                raise OSError(errno.ELOOP, "a symbolic link stands where a generated file or directory goes", str(part))
+            if is_link(part):
+                raise OSError(errno.ELOOP, "a symbolic link or junction stands where a generated file or directory goes", str(part))
         if os.path.lexists(path) and not path.is_file():
             # A pipe would block the write forever and a socket or device is not ours to overwrite; a directory is named separately below.
             if not path.is_dir():
@@ -496,8 +529,7 @@ def main():
         if not argument:
             raise SystemExit("the path of the %s is empty" % meaning)
     try:
-        with open(sys.argv[1], "rb") as handle:
-            text = handle.read(MAX_SCHEMA_BYTES + 1)
+        text = read_schema_file(sys.argv[1])
     except OSError as error:
         raise SystemExit("cannot read the schema file: %s" % error)
     if len(text) > MAX_SCHEMA_BYTES:
