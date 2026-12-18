@@ -1797,6 +1797,21 @@
    "expect": {
     "rejected": "range"
    }
+  },
+  {
+   "name": "add refuses a mistyped second argument after the smallest in-range first",
+   "op": "add",
+   "args": [
+    {
+     "i": "-9223372036854775808"
+    },
+    {
+     "s": "x"
+    }
+   ],
+   "expect": {
+    "rejected": "type"
+   }
   }
  ]
 }

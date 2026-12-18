@@ -47,8 +47,11 @@ for record in docs/decisions/*.md; do
   grep -q '^## Rejected alternatives' "$record" || { note "gate: $record has no Rejected alternatives section"; fail=1; }
 done
 
+# The frame-corpus parity run must keep covering both backends, because a loop that quietly lost the wasm module would still pass.
+grep -q -F 'for backend in native wasm; do' conformance/parity.sh || { note "gate: conformance/parity.sh no longer runs both the native and the wasm backend"; fail=1; }
+
 # The workflow is where R5 and R6 are enforced, so the gate checks that it still names every engine and the oldest version pair.
-for needle in 'OA_BROWSERS=chromium firefox webkit' 'os: [ubuntu-22.04, macos-latest, windows-latest]' "{ os: windows-latest, python: '3.8', node: '10.4.0' }" "{ os: ubuntu-22.04, python: '3.8', node: '10.4.0' }" 'run: just gate' '--expect-refusal' 'python -W error conformance/run.py dist/python' 'OA_ALLOW_SKIPS: "1"' '--expect-required memory-copy-fill,signext --expect-rewrite-only refused' '--expect-rewrite-only compiles' '[ "${{ matrix.node }}" = "14" ]'; do
+for needle in 'OA_BROWSERS=chromium firefox webkit' 'os: [ubuntu-22.04, macos-latest, windows-latest]' "{ os: windows-latest, python: '3.8', node: '10.4.0' }" "{ os: ubuntu-22.04, python: '3.8', node: '10.4.0' }" 'run: just gate' '--expect-refusal' 'python -W error conformance/run.py dist/python' 'OA_ALLOW_SKIPS: "1"' '--expect-required memory-copy-fill,signext --expect-rewrite-only refused' '--expect-rewrite-only compiles' 'OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm' '[ "${{ matrix.node }}" = "14" ]'; do
   if ! grep -q -F -e "$needle" .github/workflows/ci.yml; then
     note "gate: the CI workflow no longer contains: $needle"
     fail=1

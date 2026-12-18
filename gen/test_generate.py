@@ -579,7 +579,7 @@ class UnsafeSchemasAreRejected(unittest.TestCase):
                 self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
 
     def test_documentation_with_a_control_character_or_a_surrogate(self):
-        for doc in ("has a nul \u0000 in it", "has a tab \t in it", "has a lone \ud800 surrogate", "has a lone \udc00 surrogate", 7, None):
+        for doc in ("has a nul \u0000 in it", "has a tab \t in it", "has a unit separator \u001f in it", "has a lone \ud800 surrogate", "has a lone \udc00 surrogate", 7, None):
             with self.subTest(doc=doc):
                 self.rejected(schema_with(operation("documented", [("a", "i64")], doc=doc)))
 
