@@ -54,7 +54,7 @@ def raw_call_arguments(dist):
     """The raw call refuses anything but a Uint8Array and an identifier in range on both Node backends, so the byte-parity corpus that goes through it sees the same inputs on each."""
     probe = (
         "const oa = require(process.argv[1]);"
-        # An object that only inherits from Uint8Array, and a proxy of a real one, pass an instanceof check but are not typed arrays; Node before 20.12 aborts the process if native code reads their bytes.
+        # An object that only inherits from Uint8Array, and a proxy of a real one, pass an instanceof check but are not typed arrays, so native code must not read their bytes as if they were.
         "const fake = Object.create(Uint8Array.prototype); const proxied = new Proxy(new Uint8Array(5), {});"
         "for (const bad of ['abc', [7, 0, 0, 0, 0], new Float64Array(1), fake, proxied]) {"
         "  let refused = false; try { oa.rawCall(4, bad); } catch (e) { refused = e instanceof TypeError; }"

@@ -66,7 +66,7 @@ const AUTO_LENGTH: usize = usize::MAX;
 
 /// Reads the bytes behind a typed array or Buffer, and answers false for anything else.
 ///
-/// Before Node 20.12 `napi_get_buffer_info` aborts the whole process on a value that is not a Buffer or typed array, so the type is checked first with `napi_is_typedarray`, which is available on every supported release and answers false for an object that only inherits from `Uint8Array` and for a proxy of one.
+/// `napi_get_buffer_info` is specified for a Buffer or typed array only, so the type is checked first with `napi_is_typedarray`, which is available on every supported release and answers false for an object that only inherits from `Uint8Array` and for a proxy of one.
 unsafe fn buffer_info(
     api: &Api,
     env: Env,
