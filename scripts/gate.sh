@@ -14,18 +14,31 @@ docs=$(git ls-files '*.md')
 spaced_double_hyphen=$(printf ' %s%s ' '-' '-')
 em_dash=$(printf '\342\200\224')
 
+# A file the index lists but the working tree lacks would make grep exit 2 for the whole batch, which a bare `if grep` reads as "no match", so a missing file is refused first and grep's own failure is told apart from a match below.
+for listed in $(git ls-files); do
+  [ -e "$listed" ] || { note "gate: $listed is tracked but missing from the working tree"; fail=1; }
+done
+
+# Prints whatever a grep run over a list of files says and fails the gate when it says anything: a match is printed, and so is a grep failure (an unreadable file), while a run with no match prints nothing. The exit status is not used, because xargs folds grep's "no match" and "error" statuses into one.
+refuse_matches() {
+  message=$1
+  shift
+  found=$(printf '%s\n' "$files" | xargs grep "$@" 2>&1) || true
+  if [ -n "$found" ]; then
+    printf '%s\n' "$found"
+    note "$message"
+    fail=1
+  fi
+}
+
 # Prose never uses a spaced double hyphen or an em-dash as a dash.
-if printf '%s\n' "$docs" | xargs grep -n -F -e "$spaced_double_hyphen" -e "$em_dash"; then
-  note "gate: a spaced double hyphen or em-dash appears in prose"
-  fail=1
-fi
+files=$docs
+refuse_matches "gate: a spaced double hyphen or em-dash appears in prose, or the check could not run" -n -F -e "$spaced_double_hyphen" -e "$em_dash"
 
 # A public repository carries no local paths, email addresses or machine identifiers, in any tracked text file. This file is left out because it holds the patterns, and lock files because they hold registry addresses and checksums.
 tracked=$(git ls-files | grep -v -e '^scripts/gate\.sh$' -e 'Cargo\.lock$' -e 'package-lock\.json$')
-if printf '%s\n' "$tracked" | xargs grep -I -n -E '/Users/|/home/[a-z]|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}|\.local\b'; then
-  note "gate: a private identifier appears in a tracked file"
-  fail=1
-fi
+files=$tracked
+refuse_matches "gate: a private identifier appears in a tracked file, or the check could not run" -I -n -E '/Users/|/home/[a-z]|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}|\.local\b'
 
 # Every decision record cites evidence and lists rejected alternatives.
 for record in docs/decisions/*.md; do
