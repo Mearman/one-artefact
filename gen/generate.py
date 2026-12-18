@@ -327,9 +327,9 @@ def js_integer_function(op, params, names):
 
 
 def generate(schema, out_dir, digest):
+    """Writes the three facades. `digest` is the fingerprint of the schema file's bytes, from schema_digest, which each facade compares with the backend it loads."""
     # Normalised lexically so a path such as `missing/..` names the directory it means instead of failing on the component that was never created.
     out = Path(os.path.abspath(out_dir))
-    """Writes the three facades. `digest` is the fingerprint of the schema file's bytes, from schema_digest, which each facade compares with the backend it loads."""
     validate(schema)
     errors = schema["errors"]
     operations = schema["operations"]

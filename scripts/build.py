@@ -33,7 +33,7 @@ def native_library():
 def lower_wasm(source, destination):
     """Rewrites the compiler's wasm to the original feature set.
 
-    The compiler emits post-1.0 instructions (bulk memory and sign extension) and the reference-types encoding of `call_indirect`, which older engines reject at compile time. The lowering passes replace them with 1.0 equivalents, and `--mvp-features` makes the output validate against 1.0 only.
+    The compiler emits post-1.0 instructions (bulk memory and sign extension), which the oldest supported engine rejects at compile time, and an encoding of indirect calls that a later engine rejects (see decision 0003 and `experiments/lowering_passes.js` for which engine needs what). Rewriting the module with Binaryen re-encodes the calls, the two lowering passes replace the instructions with 1.0 equivalents, and `--mvp-features` makes the output validate against 1.0 only.
     """
     tool = shutil.which("wasm-opt")
     if tool is None:

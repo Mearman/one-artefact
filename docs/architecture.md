@@ -22,7 +22,7 @@ The file links against neither host. Each host function it needs is looked up by
 
 ## The wasm module
 
-The same core is built to wasm with a plain C ABI over linear memory: allocate, call, read the result length, free. The compiler's output uses instructions that older engines reject, so the build lowers it to the 1.0 instruction set with Binaryen ([decision 0003](decisions/0003-wasm-lowered-to-the-1-0-instruction-set.md)). The Node facade uses it when the native file cannot be loaded, and the browser facade always uses it ([decision 0008](decisions/0008-a-browser-facade-over-the-same-wasm-module.md)).
+The same core is built to wasm with a plain C ABI over linear memory: allocate, call, read the result length, free. The compiler's output is rejected by older engines, so the build rewrites it with Binaryen and lowers it to the 1.0 instruction set ([decision 0003](decisions/0003-wasm-lowered-to-the-1-0-instruction-set.md)). The Node facade uses it when the native file cannot be loaded, and the browser facade always uses it ([decision 0008](decisions/0008-a-browser-facade-over-the-same-wasm-module.md)).
 
 ## The facades
 
