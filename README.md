@@ -70,4 +70,4 @@ Open an issue on the repository.
 
 ## Licence
 
-No licence has been chosen yet, so all rights are reserved until one is added.
+The repository is licensed under the MIT licence, in [LICENSE](LICENSE).
