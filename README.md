@@ -12,7 +12,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 
 - Rust (stable, installed with [rustup](https://rustup.rs)) with the `wasm32-unknown-unknown` target: `rustup target add wasm32-unknown-unknown`
 - Python 3.8 or later, and Node 10.4 or later (the oldest release the CI version matrix runs, with `BigInt` used by the facades), to run the built packages
-- [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept: `npm install --global binaryen`
+- [Binaryen](https://github.com/WebAssembly/binaryen) on the path (`wasm-opt`), which lowers the wasm module to the instruction set older engines accept; the build accepts release 132 only, because a newer release can emit an encoding that the oldest supported engine refuses (decision 0003): `npm install --global binaryen@132.0.0`
 - [TypeScript](https://www.typescriptlang.org/) on the path (`tsc`, version 5.0 or later, for `--moduleResolution bundler`, which TypeScript 5.0 introduced: https://devblogs.microsoft.com/typescript/announcing-typescript-5-0/, snapshot http://web.archive.org/web/20261111135646/https://devblogs.microsoft.com/typescript/announcing-typescript-5-0/), which the gate uses to compile the generated declarations: `npm install --global typescript`
 - [mypy](https://mypy-lang.org/) installed for the same `python3` the gate runs, which runs it in strict mode over the generated Python facade: `python3 -m pip install mypy`
 - `rustfmt` and `clippy`, which the gate runs: `rustup component add rustfmt clippy`
