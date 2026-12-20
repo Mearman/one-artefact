@@ -153,6 +153,13 @@
       try { oa.checksum(view); } catch (error) { refused = error instanceof TypeError; }
       if (!refused) failures.push('FAIL ' + label + ' was accepted as bytes');
     }
+    // A byte parameter that is a view with a non-zero offset is sent as the bytes the view covers, not the bytes at the start of its buffer, and a typed list takes only an array, as the Python facade takes only a list or tuple.
+    if (oa.checksum(new Uint8Array([9, 9, 1, 2]).subarray(2)) !== oa.checksum(new Uint8Array([1, 2]))) {
+      failures.push('FAIL a byte view with a non-zero offset was not sent as the bytes it covers');
+    }
+    let setRefused = false;
+    try { oa.concat(new Set(['a', 'b'])); } catch (error) { setRefused = error instanceof TypeError; }
+    if (!setRefused) failures.push('FAIL a Set was accepted as a typed list');
     // A typed array whose own `length` disagrees with its bytes is encoded as the bytes it holds, and a float array whose indices disagree with its iterator is checked and written as the same items.
     class Lying extends Uint8Array {
       get length() { return 2; }

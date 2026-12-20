@@ -29,7 +29,7 @@ Library authors who ship a native-speed core to more than one language ecosystem
 just build
 ```
 
-That is `python3 scripts/build.py`. Run it from the repository root. It writes three packages under `dist/`: `dist/python/oa`, `dist/node/oa` and `dist/web/oa` (an ES module for browsers: `await load()` once, then call the same functions). Use them straight from there.
+That is `python3 scripts/build.py` (`python` on Windows, which is what the justfile runs there). Run it from the repository root. It writes three packages under `dist/`: `dist/python/oa`, `dist/node/oa` and `dist/web/oa` (an ES module for browsers: `await load()` once, then call the same functions). Use them straight from there.
 
 ```sh
 PYTHONPATH=dist/python python3 -c "import oa; print(oa.add(2, 3))"
@@ -46,7 +46,7 @@ The operations come from `schema/api.json`. Add an entry there, implement it in 
 just gate
 ```
 
-That is `sh scripts/gate.sh`. The gate checks the documents, formats and lints the Rust, runs its unit tests, builds everything and runs one conformance suite against every backend. Its first experiment prints a line `resolved at link time FAILED` for Python: that is the expected result, which [decision 0001](docs/decisions/0001-one-file-resolving-host-functions-at-run-time.md) explains, and the gate still exits 0. Browser conformance runs only where `OA_BROWSERS` names the engines. CI runs the same script on Linux, macOS and Windows, then runs the conformance suite on a matrix of older and newer Python and Node releases.
+That is `sh scripts/gate.sh`. The gate checks the documents, formats and lints the Rust, runs its unit tests, builds everything and runs one conformance suite against every backend. Its first experiment prints a line `resolved at link time FAILED` for Python (on Windows it prints `link_time: not run on Windows` instead): that is the expected result, which [decision 0001](docs/decisions/0001-one-file-resolving-host-functions-at-run-time.md) explains, and the gate still exits 0. Browser conformance runs only where `OA_BROWSERS` names the engines. CI runs the same script on Linux, macOS and Windows, then runs the conformance suite on a matrix of older and newer Python and Node releases.
 
 ```sh
 just bench

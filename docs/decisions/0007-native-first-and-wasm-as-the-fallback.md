@@ -10,7 +10,7 @@ Requirements served: R2 (native speed), R5 (version reach), R6 (restricted hosts
 
 `bench/compare_backends.js` loads both backends in one process and times each pair of calls back to back ([measurements](../measurements.md)): in every run the median cost of wasm over native is above 1 for the facade `add`, the 64 KiB and 4 MiB echoes and the two float sums, widest for the large echoes. Some individual rounds of the float sums were at or below 1, where wasm was as cheap as native or cheaper, and the 1 KiB echo does not separate the backends (its median over rounds was at or below 1 in some runs); for those rows the native advantage is within the spread, while for the facade `add` and the large echoes the median was above 1 in every run. The measurements file holds the ratios.
 
-Both backends are timed through the same generated facade, which reads integers through a reused scratch array and, in Node, writes into a caller-owned response buffer ([decision 0006](0006-let-the-caller-own-the-response-buffer.md)), so the facade's work sits on both sides of every ratio and the ratios compare the backends.
+Both backends are timed through the same generated facade, so the argument checks, the encoding and the result decoding sit on both sides of every ratio. What differs is what each backend costs as shipped: native writes into a caller-owned response buffer ([decision 0006](0006-let-the-caller-own-the-response-buffer.md)) and reads integers through a `DataView` over it, while wasm copies each response and reads integers through a reused scratch array. Those differences belong to the backends, so the ratios compare the backends as they ship.
 
 The conformance suite passes on both backends, so the choice never changes a result.
 
