@@ -294,6 +294,8 @@ class UnusableSchemaFiles(unittest.TestCase):
             self.assertTrue((Path(work) / "python" / "oa" / "__init__.py").is_file())
             self.assertFalse((Path(work) / "missing").exists())
 
+    # Windows removes a segment and the one before it from the path before any file system lookup, so the lexical and the operating-system readings agree there and there is nothing to refuse (https://learn.microsoft.com/en-us/dotnet/standard/io/file-path-formats, section "Evaluate relative components", snapshot http://web.archive.org/web/20261106102928/https://learn.microsoft.com/en-us/dotnet/standard/io/file-path-formats).
+    @unittest.skipUnless(os.name == "posix", "Windows evaluates '..' lexically before it looks anything up")
     def test_a_parent_step_after_a_symbolic_link_is_refused_instead_of_naming_another_directory(self):
         with tempfile.TemporaryDirectory() as work:
             source = Path(work) / "schema.json"
