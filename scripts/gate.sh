@@ -51,8 +51,15 @@ done
 grep -q -F 'for backend in native wasm; do' conformance/parity.sh || { note "gate: conformance/parity.sh no longer runs both the native and the wasm backend"; fail=1; }
 grep -q -F 'if [ "$actual" != "$expected" ]; then' conformance/parity.sh || { note "gate: conformance/parity.sh no longer compares each backend's digest with the Python one"; fail=1; }
 
+# The Binaryen release the build accepts, the one CI installs and the one the README names are the same number.
+binaryen=$(sed -n 's/^BINARYEN_VERSION = "\([0-9]*\)"$/\1/p' scripts/build.py)
+[ -n "$binaryen" ] || { note "gate: scripts/build.py states no BINARYEN_VERSION"; fail=1; }
+for file in .github/workflows/ci.yml README.md; do
+  grep -q -F "binaryen@${binaryen}.0.0" "$file" || { note "gate: $file does not install binaryen@${binaryen}.0.0, the release scripts/build.py accepts"; fail=1; }
+done
+
 # The workflow is where R5 and R6 are enforced, so the gate checks that it still names every engine and the oldest version pair.
-for needle in 'OA_BROWSERS=chromium firefox webkit' 'os: [ubuntu-22.04, macos-latest, windows-latest]' "{ os: windows-latest, python: '3.8', node: '10.4.0' }" "{ os: ubuntu-22.04, python: '3.8', node: '10.4.0' }" 'run: just gate' '--expect-refusal' 'python -W error conformance/run.py dist/python' 'OA_ALLOW_SKIPS: "1"' '--expect-required memory-copy-fill,signext --expect-rewrite-only refused' '--expect-rewrite-only compiles' 'OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm' '[ "${{ matrix.node }}" = "14" ]' 'python conformance/encoder_parity.py dist' 'python conformance/decoder_parity.py dist' 'node conformance/integer_path_test.js dist/node/oa' 'python conformance/faulty_backend_test.py dist' 'python conformance/result_types_test.py' "{ os: macos-latest, python: '3.8', node: '16' }" '[ "${{ matrix.node }}" = "10.4.0" ] || [ "${{ matrix.node }}" = "14" ]'; do
+for needle in 'OA_BROWSERS=chromium firefox webkit' 'os: [ubuntu-22.04, macos-latest, windows-latest]' "{ os: windows-latest, python: '3.8', node: '10.4.0' }" "{ os: ubuntu-22.04, python: '3.8', node: '10.4.0' }" 'run: just gate' '--expect-refusal' 'python -W error conformance/run.py dist/python' 'OA_ALLOW_SKIPS: "1"' '--expect-required memory-copy-fill,signext --expect-rewrite-only refused' '--expect-rewrite-only compiles' 'OA_BACKEND=wasm node conformance/run.js dist/node/oa wasm' '[ "${{ matrix.node }}" = "14" ]' 'python conformance/encoder_parity.py dist' 'npm install --global binaryen@132.0.0 typescript' 'python conformance/decoder_parity.py dist' 'node conformance/integer_path_test.js dist/node/oa' 'python conformance/faulty_backend_test.py dist' 'python conformance/result_types_test.py' "{ os: macos-latest, python: '3.8', node: '16' }" '[ "${{ matrix.node }}" = "10.4.0" ] || [ "${{ matrix.node }}" = "14" ]'; do
   if ! grep -q -F -e "$needle" .github/workflows/ci.yml; then
     note "gate: the CI workflow no longer contains: $needle"
     fail=1

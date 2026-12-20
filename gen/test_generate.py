@@ -6,6 +6,7 @@ Usage: test_generate.py
 import ast
 import copy
 import errno
+import importlib.util
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -291,6 +293,24 @@ class UnusableSchemaFiles(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr[-300:])
             self.assertTrue((Path(work) / "python" / "oa" / "__init__.py").is_file())
             self.assertFalse((Path(work) / "missing").exists())
+
+    def test_a_parent_step_after_a_symbolic_link_is_refused_instead_of_naming_another_directory(self):
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "schema.json"
+            source.write_text(json.dumps(BASE), encoding="utf-8")
+            inner = Path(work) / "target" / "inner"
+            inner.mkdir(parents=True)
+            here = Path(work) / "here"
+            here.mkdir()
+            try:
+                (here / "lnk").symlink_to(inner, target_is_directory=True)
+            except OSError:
+                self.skipTest("symbolic links are not available here")
+            result = subprocess.run([sys.executable, str(HERE / "generate.py"), str(source), "lnk/.."], capture_output=True, text=True, timeout=60, cwd=here)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("after a symbolic link", result.stderr)
+            self.assertEqual(sorted(entry.name for entry in here.iterdir()), ["lnk"], "nothing is written where the lexical reading points")
+            self.assertEqual([entry.name for entry in (Path(work) / "target").iterdir()], ["inner"], "nothing is written where the operating system points")
 
     @unittest.skipUnless(os.name == "posix", "pipes and sockets as files are a POSIX matter")
     def test_a_pipe_or_a_socket_where_a_generated_file_goes_is_refused_without_writing_or_hanging(self):
@@ -692,6 +712,41 @@ class SchemaFingerprintCoversTheFileAsItIsOnDisk(unittest.TestCase):
                 subprocess.run([sys.executable, str(Path(generate.__file__)), str(source), str(Path(work) / label)], check=True)
                 facade = (Path(work) / label / "python" / "oa" / "__init__.py").read_text(encoding="utf-8")
                 self.assertIn("_SCHEMA_DIGEST = %d\n" % generate.schema_digest(text.encode("utf-8")), facade)
+
+
+class BuildAcceptsOnlyTheCheckedBinaryen(unittest.TestCase):
+    """The lowering was checked against one Binaryen release; another can emit an encoding the oldest supported engine refuses while still validating, so the build refuses it before lowering anything."""
+
+    def load_build(self):
+        specification = importlib.util.spec_from_file_location("oa_build", HERE.parent / "scripts" / "build.py")
+        module = importlib.util.module_from_spec(specification)
+        specification.loader.exec_module(module)
+        return module
+
+    def lower_with_reported(self, reported):
+        build = self.load_build()
+        calls = []
+
+        def fake_run(command, **kwargs):
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 0, stdout=reported, stderr="")
+
+        # The patches name the standard modules the build module shares with this process, so each is undone when the block ends.
+        with mock.patch.object(build.shutil, "which", lambda name: "wasm-opt"), mock.patch.object(build.subprocess, "run", fake_run), mock.patch.object(build, "run", lambda *command: calls.append(command)):
+            build.lower_wasm("in.wasm", "out.wasm")
+        return calls
+
+    def test_another_release_is_refused_before_anything_is_lowered(self):
+        build = self.load_build()
+        other = str(int(build.BINARYEN_VERSION) + 2)
+        with self.assertRaises(SystemExit) as raised:
+            self.lower_with_reported("wasm-opt version %s (version_%s)\n" % (other, other))
+        self.assertIn("Binaryen %s only" % build.BINARYEN_VERSION, str(raised.exception))
+
+    def test_the_checked_release_is_lowered_with(self):
+        build = self.load_build()
+        calls = self.lower_with_reported("wasm-opt version %s (version_%s)\n" % (build.BINARYEN_VERSION, build.BINARYEN_VERSION))
+        self.assertTrue(any("--mvp-features" in command for command in calls))
 
 
 if __name__ == "__main__":
