@@ -10,6 +10,7 @@ Values are tagged JSON so that every language can represent them exactly: {"i": 
 import json
 import math
 import sys
+import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -96,6 +97,25 @@ def same(expected, actual):
     return expected == actual and type(expected) is type(actual)
 
 
+def crossing_failures(module, calls_to_check, quiet=False):
+    """Counts the calls in `calls_to_check`, pairs of a name and a function, that do not make exactly one call through `module._native_call`."""
+    seen = []
+    real_call = module._native_call
+    module._native_call = lambda op, payload: (seen.append(op), real_call(op, payload))[1]
+    failures = 0
+    try:
+        for name, call in calls_to_check:
+            del seen[:]
+            call()
+            if len(seen) != 1:
+                failures += 1
+                if not quiet:
+                    print("FAIL a facade call to %s made %d native calls, not one" % (name, len(seen)))
+    finally:
+        module._native_call = real_call
+    return failures
+
+
 def main():
     sys.path.insert(0, sys.argv[1])
     import oa
@@ -150,18 +170,15 @@ def main():
     except oa.OaError:
         pass
     # R2 in work done: every typed call makes exactly one call into native code, on the specialised integer path and on the generic one, so the cost over a native call is the framing and nothing is crossed twice.
-    calls = []
-    real_call = oa._native_call
-    oa._native_call = lambda op, payload: (calls.append(op), real_call(op, payload))[1]
-    try:
-        for name, call in (("add", lambda: oa.add(2, 3)), ("echo", lambda: oa.echo(b"x")), ("sum_f64", lambda: oa.sum_f64([1.0, 2.0])), ("concat", lambda: oa.concat(["a", "b"]))):
-            calls.clear()
-            call()
-            if len(calls) != 1:
-                failures += 1
-                print("FAIL a facade call to %s made %d native calls, not one" % (name, len(calls)))
-    finally:
-        oa._native_call = real_call
+    failures += crossing_failures(oa, (("add", lambda: oa.add(2, 3)), ("echo", lambda: oa.echo(b"x")), ("sum_f64", lambda: oa.sum_f64([1.0, 2.0])), ("concat", lambda: oa.concat(["a", "b"]))))
+    # The check itself must be able to fail: a module whose call crosses twice is reported, and one that crosses once is not.
+    twice = types.SimpleNamespace(_native_call=lambda op, payload: b"")
+    twice.add = lambda a, b: (twice._native_call(0, b""), twice._native_call(0, b""))
+    once = types.SimpleNamespace(_native_call=lambda op, payload: b"")
+    once.add = lambda a, b: once._native_call(0, b"")
+    if crossing_failures(twice, (("add", lambda: twice.add(2, 3)),), quiet=True) != 1 or crossing_failures(once, (("add", lambda: once.add(2, 3)),), quiet=True) != 0:
+        failures += 1
+        print("FAIL the one-native-call check does not tell a double crossing from a single one")
     # A subclass that overrides an operation the facade might call to read it is encoded as the value it holds.
     class LyingStr(str):
         def encode(self, *args, **kwargs):

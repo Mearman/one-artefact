@@ -121,7 +121,7 @@ jobs:
           python conformance/faulty_backend_test.py dist
           python conformance/result_types_test.py
 
-  # The declared minimum Rust version builds the crates, so the declaration is a checked claim.
+  # The declared minimum Rust version type-checks the crates, so the declaration is a checked claim.
   msrv:
     runs-on: ubuntu-22.04
     steps:

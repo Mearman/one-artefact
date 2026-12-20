@@ -26,4 +26,17 @@ run('bytes result', (oa) => oa.bytes_back(new Uint8Array([1])), responses.ok.byt
 run('list result', (oa) => oa.strings_back(['x']), responses.ok.strings_back, ['a', 'bc']);
 for (const hex of responses.wrong.bytes_back) run('bytes_back answered with another type', (oa) => oa.bytes_back(new Uint8Array([1])), hex, 'Malformed');
 for (const hex of responses.wrong.strings_back) run('strings_back answered with another type', (oa) => oa.strings_back(['x']), hex, 'Malformed');
+// The facades word each refusal the same way, and a bound of the facade's own (a map declaring more entries than the bytes left could hold) names the count, not a truncation partway through.
+for (const [label, hex, message] of responses.messages) {
+  try {
+    loadWithStub(process.argv[2], () => Buffer.from(hex, 'hex')).chunks([new Uint8Array([1])], 'y');
+    failed++;
+    console.error('FAIL node ' + label + ': the response was accepted');
+  } catch (error) {
+    if (!String(error.message).includes(message)) {
+      failed++;
+      console.error('FAIL node ' + label + ': expected a message containing ' + JSON.stringify(message) + ', got ' + JSON.stringify(String(error.message)));
+    }
+  }
+}
 process.exit(failed > 0 ? 1 : 0);

@@ -370,6 +370,7 @@ function badResult() {
 }
 
 function fail(response) {
+  if (response.length === 0) refuse(1, 'empty response');
   if (response[0] !== 1) refuse(1, 'unknown status byte');
   const value = result(response);
   if (!Array.isArray(value) || value.length !== 2 || typeof value[0] !== 'bigint' || typeof value[1] !== 'string') refuse(1, 'malformed error response');
