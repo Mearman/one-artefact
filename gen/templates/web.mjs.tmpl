@@ -60,8 +60,11 @@ const viaObject = {
  */
 async function load(source = new URL('./oa.wasm', import.meta.url)) {
   let compiled;
-  if (isArrayBuffer(source) || ArrayBuffer.isView(source)) {
+  if (isArrayBuffer(source)) {
     compiled = await WebAssembly.compile(source);
+  } else if (ArrayBuffer.isView(source)) {
+    // Every view is compiled as the bytes it covers, as a Uint8Array: the specification accepts any buffer view, but V8 refuses a DataView, so passing one through would not behave the same in every engine.
+    compiled = await WebAssembly.compile(new Uint8Array(source.buffer, source.byteOffset, source.byteLength));
   } else {
     const supplied = isResponse(source);
     const response = supplied ? source : await fetch(source);

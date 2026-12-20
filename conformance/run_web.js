@@ -30,6 +30,14 @@ const PAGE = `<!doctype html>
     // The other ways to supply the module, each in a fresh instance of the facade: the bytes, and a response served without the wasm media type (which cannot be compiled while streaming).
     const sources = {
       bytes: async () => (await fetch('/oa/oa.wasm')).arrayBuffer(),
+      // Views over the same bytes, one of them not the whole of its buffer: every engine must accept the same inputs, and V8 alone refuses a DataView given straight to the compiler.
+      'data view': async () => new DataView(await (await fetch('/oa/oa.wasm')).arrayBuffer()),
+      'offset view': async () => {
+        const module = new Uint8Array(await (await fetch('/oa/oa.wasm')).arrayBuffer());
+        const padded = new Uint8Array(module.length + 8);
+        padded.set(module, 4);
+        return padded.subarray(4, 4 + module.length);
+      },
       'plain response': async () => fetch('/oa/oa.wasm?type=plain'),
       // A URL the facade fetches itself, from a server that does not send the wasm media type: the module is compiled from its bytes, since streaming compilation refuses the type.
       'plain url': async () => '/oa/oa.wasm?type=plain',
