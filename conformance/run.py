@@ -334,6 +334,24 @@ def main():
     if oa.echo(LyingStr("ab")) != "ab" or oa.concat([LyingStr("ab")]) != "ab":
         failures += 1
         print("FAIL a str subclass overriding encode was not encoded as the string it holds")
+    # A map key that is an instance of a str subclass (an enum of strings, say) is a string key, as it is for a value; a key of another type is refused.
+    class Key(str):
+        pass
+
+    try:
+        keyed = oa.echo({Key("k"): 1})
+    except TypeError:
+        keyed = None
+    if keyed != {"k": 1}:
+        failures += 1
+        print("FAIL a map keyed by a str subclass was not encoded with the string it holds")
+    # A zero-dimensional view of unsigned bytes is not a byte string, as a one-dimensional view of another format is not.
+    try:
+        oa.checksum(memoryview(b"a").cast("B", shape=[]))
+        failures += 1
+        print("FAIL a zero-dimensional memoryview was accepted as bytes")
+    except TypeError:
+        pass
     if oa.echo(LyingFloat(1.5)) != 1.5:
         failures += 1
         print("FAIL a float subclass overriding a comparison was not encoded as the float it holds")

@@ -2,7 +2,7 @@
 
 ## Decision
 
-The native module is one shared library that exports both host entry points, `PyInit__oa_native` and `napi_register_module_v1`, and looks up every host function it calls by name when first needed. It is copied under the two names the runtimes import, so each runtime's own import statement is the loader.
+The native module is one shared library that exports both host entry points, `PyInit__oa_native` and `napi_register_module_v1`, and looks up every host function it calls by name, in the process that imported it, when the module is initialised. It is copied under the two names the runtimes import, so each runtime's own import statement is the loader.
 
 Requirements served: R1 (one source), R2 (native speed in process), R3 (no loader), R8 (no third-party runtime dependency), R5 (version reach).
 

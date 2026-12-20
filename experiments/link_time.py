@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares referencing host functions at link time with resolving them at run time.
 
-Usage: link_time.py Builds experiments/probe.c three ways: with the host functions as ordinary undefined symbols, with the same references declared weak, and with every host function looked up by name when it is first needed, and imports each build from Python and from Node. It prints one line per build and host, and exits 1 unless each outcome is the documented one: both hosts load the run-time-resolved build and the build with weak references, and the link-time build loads in Node but not in Python. It needs a POSIX C compiler and is not run on Windows.
+Usage: link_time.py Builds experiments/probe.c three ways: with the host functions as ordinary undefined symbols, with the same references declared weak, and with every host function looked up by name at run time, and imports each build from Python and from Node. It prints one line per build and host, and exits 1 unless each outcome is the documented one: both hosts load the run-time-resolved build and the build with weak references, and the link-time build loads in Node but not in Python. It needs a POSIX C compiler and is not run on Windows.
 """
 import shutil
 import subprocess
@@ -17,7 +17,7 @@ NODE_IMPORT = "const m = require(process.argv[1]); if (m.ping() !== 1) throw new
 
 def last_line(text):
     lines = [line for line in text.strip().splitlines() if line.strip()]
-    return lines[-1][:140] if lines else "(no output)"
+    return lines[-1][:400] if lines else "(no output)"
 
 
 def build(compiler, directory, name, extra):
