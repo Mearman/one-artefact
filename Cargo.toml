@@ -6,6 +6,7 @@ members = ["crates/core", "crates/wasm", "crates/native"]
 edition = "2021"
 rust-version = "1.77"
 publish = false
+license = "MIT"
 
 [profile.release]
 opt-level = 3
