@@ -24,6 +24,10 @@ def text(value):
 
 BYTES_OK = b"\x00\x06" + struct.pack("<I", 2) + b"\x01\x02"
 LIST_OK = b"\x00\x07" + struct.pack("<I", 2) + text("a") + text("bc")
+# A map that declares two entries with nine bytes left, where each entry needs at least five: the facade's own bound refuses it before any entry is read, so the message names the count and not a truncation partway through.
+MAP_COUNT = b"\x00\x08" + struct.pack("<I", 2) + bytes(9)
+# Both facades word each refusal the same way, so a message names the same fault in either language.
+MESSAGES = [("map count", MAP_COUNT, "map count exceeds input"), ("empty response", b"", "empty response")]
 WRONG = {
     "bytes_back": [b"\x00" + text("z"), b"\x00\x03" + struct.pack("<q", 1), b"\x00\x07" + struct.pack("<I", 0)],
     "strings_back": [b"\x00\x06" + struct.pack("<I", 0), b"\x00\x07" + struct.pack("<I", 1) + b"\x03" + struct.pack("<q", 1), b"\x00" + text("z")],
@@ -57,6 +61,25 @@ def main():
         for label, call in (("bytes_back", lambda: oa.bytes_back(b"x")), ("strings_back", lambda: oa.strings_back(["x"]))):
             for response in WRONG[label]:
                 run(label + " answered with another type", call, response, "Malformed")
+        # A scalar float parameter refuses an int by its own check, and the message says so; without the check the refusal would still happen, but from deep inside the encoder.
+        try:
+            oa.scale(2, 1)
+            failures += 1
+            print("FAIL python scalar float: an int was accepted")
+        except TypeError as error:
+            if "expected float" not in str(error):
+                failures += 1
+                print("FAIL python scalar float: expected the facade's own message, got %r" % str(error))
+        for label, response, message in MESSAGES:
+            oa._native_call = lambda op, payload, response=response: response
+            try:
+                oa.chunks([b"x"], "y")
+                failures += 1
+                print("FAIL python %s: the response was accepted" % label)
+            except oa.OaError as error:
+                if message not in str(error):
+                    failures += 1
+                    print("FAIL python %s: expected a message containing %r, got %r" % (label, message, str(error)))
         # An error survives copy and pickle with its class, code and message, which a process pool needs to re-raise it in the parent.
         annotated = oa.Domain(4, "overflow")
         annotated.row = 7
@@ -65,7 +88,7 @@ def main():
                 if (type(clone), clone.code, str(clone), vars(clone)) != (type(error), error.code, str(error), vars(error)):
                     failures += 1
                     print("FAIL python %s of %s: got %r" % (label, type(error).__name__, (type(clone).__name__, clone.code, str(clone))))
-        node = subprocess.run(["node", str(HERE / "result_types_test.js"), str(dist / "node" / "oa"), json.dumps({"ok": {"bytes_back": BYTES_OK.hex(), "strings_back": LIST_OK.hex()}, "wrong": {k: [r.hex() for r in v] for k, v in WRONG.items()}})], capture_output=True, text=True)
+        node = subprocess.run(["node", str(HERE / "result_types_test.js"), str(dist / "node" / "oa"), json.dumps({"ok": {"bytes_back": BYTES_OK.hex(), "strings_back": LIST_OK.hex()}, "wrong": {k: [r.hex() for r in v] for k, v in WRONG.items()}, "messages": [[label, response.hex(), message] for label, response, message in MESSAGES]})], capture_output=True, text=True)
         sys.stdout.write(node.stdout)
         sys.stderr.write(node.stderr)
         failures += node.returncode != 0
