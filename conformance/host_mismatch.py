@@ -47,6 +47,11 @@ def unusable_native_file(dist):
             capture_output=True,
         )
         assert forced.returncode != 0, "OA_BACKEND=native accepted an unusable native file"
+        # A native file that loads but registers no call function is as unusable as one that does not load.
+        registers_nothing = "require.extensions['.node'] = (module) => { module.exports = {}; };"
+        subprocess.run(["node", "-e", registers_nothing + probe, str(package)], check=True)
+        forced = subprocess.run(["node", "-e", registers_nothing + "require(process.argv[1])", str(package)], env={**os.environ, "OA_BACKEND": "native"}, capture_output=True)
+        assert forced.returncode != 0, "OA_BACKEND=native accepted a native file that registers no call function"
     print("host_mismatch: an unusable native file falls back to wasm, and is an error when native is required")
 
 
@@ -290,7 +295,10 @@ def schema_mismatch(dist):
             refused = subprocess.run(["node", "-e", "require(process.argv[1])", str((copy / "node" / "oa").resolve())], capture_output=True, text=True, env=environment)
             assert refused.returncode != 0 and "different schema" in refused.stderr, "the Node package loaded a backend built from another schema (OA_BACKEND=%s): %s" % (backend, refused.stderr[-300:])
         version = subprocess.run(["node", "-p", "process.versions.node"], check=True, capture_output=True, text=True).stdout.strip()
-        if (int(version.split(".")[0]), int(version.split(".")[1])) >= (14, 8):
+        browser_checked = (int(version.split(".")[0]), int(version.split(".")[1])) >= (14, 8)
+        if not browser_checked:
+            skip("the browser facade part of the schema check on Node %s, which has no top-level await in modules" % version)
+        else:
             web = (copy / "web" / "oa").resolve()
             probe = (
                 "const fs = await import('node:fs'); const oa = await import(process.argv[1]); let message = '';"
@@ -298,7 +306,7 @@ def schema_mismatch(dist):
                 "if (!message.includes('different schema')) throw new Error('the browser facade loaded a module built from another schema: ' + message);"
             )
             subprocess.run(["node", "--input-type=module", "-e", probe, (web / "index.mjs").as_uri(), str(web / "oa.wasm")], check=True)
-    print("host_mismatch: a backend built from another schema is refused when it is loaded, in Python, in Node on both backends and in the browser facade")
+    print("host_mismatch: a backend built from another schema is refused when it is loaded, in Python, in Node on both backends" + (" and in the browser facade" if browser_checked else ""))
 
 
 def stale_native_and_unknown_backend(dist):

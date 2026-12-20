@@ -52,6 +52,8 @@ def assert_generated_packages_type_check(testcase, work):
     testcase.assertIsNotNone(tsc, "tsc is required, as the gate requires it")
     declarations = subprocess.run([tsc, "--noEmit", "--strict", "--target", "es2020", "--lib", "es2020,dom", str(Path(work) / "node" / "oa" / "index.d.ts")], capture_output=True, text=True)
     testcase.assertEqual(declarations.returncode, 0, declarations.stdout[-1500:])
+    browser = subprocess.run([tsc, "--noEmit", "--strict", "--target", "es2020", "--lib", "es2020,dom", str(Path(work) / "web" / "oa" / "index.d.mts")], capture_output=True, text=True)
+    testcase.assertEqual(browser.returncode, 0, browser.stdout[-1500:])
 
 
 class DeepestTypeTypeChecks(unittest.TestCase):

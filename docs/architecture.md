@@ -18,7 +18,7 @@ The core knows nothing about any host. It exposes one function: it takes an oper
 
 One compiled file exports the entry point each host looks for, `PyInit__oa_native` for CPython and `napi_register_module_v1` for Node. The package copies that file under the name each runtime imports (`_oa_native.abi3.so` or `.pyd`, and `_oa_native.node`). The runtime's own import statement is therefore the loader.
 
-The file links against neither host. Each host function it needs is looked up by name in the process that imported it, on first use. A conventional extension references those functions as undefined symbols, and a loader that binds eagerly refuses the file in the host that does not provide them ([decision 0001](decisions/0001-one-file-resolving-host-functions-at-run-time.md)).
+The file links against neither host. Each host function it needs is looked up by name in the process that imported it, when the module is initialised. A conventional extension references those functions as undefined symbols, and a loader that binds eagerly refuses the file in the host that does not provide them ([decision 0001](decisions/0001-one-file-resolving-host-functions-at-run-time.md)).
 
 ## The wasm module
 
