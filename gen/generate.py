@@ -334,7 +334,7 @@ def js_integer_function(op, params, names):
 
 def generate(schema, out_dir, digest):
     """Writes the three facades. `digest` is the fingerprint of the schema file's bytes, from schema_digest, which each facade compares with the backend it loads."""
-    # Normalised lexically so a path such as `missing/..` names the directory it means instead of failing on the component that was never created. A `..` that follows a symbolic link (or junction) names the parent of the link's target to the operating system and the directory holding the link lexically, so the two readings are compared and a path where they differ is refused.
+    # Normalised lexically so a path such as `missing/..` names the directory it means instead of failing on the component that was never created. On POSIX a `..` that follows a symbolic link names the parent of the link's target to the operating system and the directory holding the link lexically, so the two readings are compared and a path where they differ is refused. Windows evaluates `..` lexically before it looks anything up (so the readings agree there, junctions included, and the check never fires).
     out = Path(os.path.abspath(out_dir))
     if os.path.realpath(out_dir) != os.path.realpath(out):
         raise SystemExit("generate: the output path %s goes through '..' after a symbolic link, so it names a different directory to the operating system than to a lexical reading; name the directory without '..'" % out_dir)
