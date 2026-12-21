@@ -188,6 +188,10 @@ def native_call_forms(dist):
         "const whole = Buffer.from([7, 1, 0, 0, 0, 0]); const padded = new Uint8Array(10); padded.set(whole, 4); const answer = (view) => Buffer.from(native.call(0, view)).toString('hex');"
         "const expected = answer(new Uint8Array(whole)); if (expected === answer(new Uint8Array(whole.subarray(0, 3)))) throw new Error('the frame probe does not depend on its bytes');"
         "for (const [label, view] of [['an Int16Array', new Int16Array(new Uint8Array(whole).buffer)], ['an Int16Array at an offset', new Int16Array(padded.buffer, 4, 3)], ['a Uint8Array at an offset', padded.subarray(4, 10)]]) if (answer(view) !== expected) throw new Error('the native call read ' + label + ' differently from its bytes');"
+        # An element type that a Node release may not report is refused on every release, never read with a guessed element size: whatever the release, these views answer with a TypeError.
+        "const eight = new Uint8Array([7, 1, 0, 0, 0, 0, 0, 0]);"
+        "const exotic = {BigInt64Array: typeof BigInt64Array === 'function' ? BigInt64Array : undefined, BigUint64Array: typeof BigUint64Array === 'function' ? BigUint64Array : undefined, Float16Array: typeof Float16Array === 'function' ? Float16Array : undefined};"
+        "for (const name of Object.keys(exotic)) { if (exotic[name] !== undefined && !refused(0, new exotic[name](eight.buffer.slice(0)))) throw new Error('the native call accepted a ' + name); }"
     )
     subprocess.run(["node", "-e", count_probe, str((Path(dist) / "node" / "oa").resolve())], check=True)
     python_probe = (

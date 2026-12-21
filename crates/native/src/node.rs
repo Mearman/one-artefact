@@ -2,7 +2,7 @@
 //!
 //! Node-API is ABI-stable across Node releases, so the same compiled file serves every Node version that provides the functions resolved below.
 //!
-//! The payload and the output buffer are typed arrays (a Buffer is one) and the call reads the bytes behind the view whatever its element type; a DataView or any other value is refused with a TypeError. The facades pass only a Uint8Array.
+//! The payload and the output buffer are typed arrays (a Buffer is one) and the call reads the bytes behind the view whatever its element size, for the element types of Int8 up to Float64; a BigInt or Float16 typed array, a DataView or any other value is refused with a TypeError, on every Node release alike. The facades pass only a Uint8Array.
 //!
 //! With two arguments the response is returned as a new Buffer. With a third argument, a caller-owned Buffer, the response is written into it and its length is returned as a number, so the call makes no JavaScript allocation for the response; a response longer than that buffer is returned as a new ArrayBuffer instead.
 
@@ -70,12 +70,12 @@ const OK: c_int = 0;
 // NAPI_AUTO_LENGTH
 const AUTO_LENGTH: usize = usize::MAX;
 
-/// The size in bytes of one element of each `napi_typedarray_type`, indexed by its value: Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float32, Float64, BigInt64, BigUint64 and Float16. A type this table does not list is refused rather than read with a guessed size.
-const ELEMENT_BYTES: [usize; 12] = [1, 1, 1, 2, 2, 4, 4, 4, 8, 8, 8, 2];
+/// The size in bytes of one element of each `napi_typedarray_type` that every supported Node reports, indexed by its value: Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float32 and Float64. The BigInt and Float16 types are left out because a Node release that predates them leaves the type unwritten while still reporting success, so those views are refused on every host and the call answers alike everywhere.
+const ELEMENT_BYTES: [usize; 9] = [1, 1, 1, 2, 2, 4, 4, 4, 8];
 
-/// Reads the bytes behind a typed array (a Buffer is one) whatever its element type, and answers false for anything else.
+/// Reads the bytes behind a typed array (a Buffer is one) of an element type in `ELEMENT_BYTES`, and answers false for anything else.
 ///
-/// `napi_get_typedarray_info` is documented for every typed array on every supported release, and answers an error for a DataView, for an object that only inherits from `Uint8Array` and for a proxy of one. Its `length` counts elements, so the byte count is that times the element size.
+/// `napi_get_typedarray_info` answers an error for a DataView, for an object that only inherits from `Uint8Array` and for a proxy of one. Its `length` counts elements, so the byte count is that times the element size. The type starts outside the enumeration, so a release that does not write it for a typed array it does not know is refused instead of being read as a one-byte type.
 unsafe fn buffer_info(
     api: &Api,
     env: Env,
@@ -83,7 +83,7 @@ unsafe fn buffer_info(
     data: &mut *mut c_void,
     length: &mut usize,
 ) -> bool {
-    let mut kind: c_int = 0;
+    let mut kind: c_int = -1;
     let mut elements: usize = 0;
     let mut arraybuffer: Value = null_mut();
     let mut offset: usize = 0;
