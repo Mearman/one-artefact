@@ -189,7 +189,8 @@ def native_call_forms(dist):
         "const expected = answer(new Uint8Array(whole)); if (expected === answer(new Uint8Array(whole.subarray(0, 3)))) throw new Error('the frame probe does not depend on its bytes');"
         "for (const [label, view] of [['an Int16Array', new Int16Array(new Uint8Array(whole).buffer)], ['an Int16Array at an offset', new Int16Array(padded.buffer, 4, 3)], ['a Uint8Array at an offset', padded.subarray(4, 10)]]) if (answer(view) !== expected) throw new Error('the native call read ' + label + ' differently from its bytes');"
         # An element type that a Node release may not report is refused on every release, never read with a guessed element size: whatever the release, these views answer with a TypeError.
-        "const eight = new Uint8Array([7, 1, 0, 0, 0, 0, 0, 0]);"
+        "const eight = new Uint8Array([7, 1, 0, 0, 0, 0, 0, 0]); const expectedEight = answer(new Uint8Array(eight));"
+        "for (const [label, view] of [['a Float32Array', new Float32Array(eight.buffer.slice(0))], ['a Float64Array', new Float64Array(eight.buffer.slice(0))], ['an Int32Array', new Int32Array(eight.buffer.slice(0))]]) if (answer(view) !== expectedEight) throw new Error('the native call read ' + label + ' differently from its bytes');"
         "const exotic = {BigInt64Array: typeof BigInt64Array === 'function' ? BigInt64Array : undefined, BigUint64Array: typeof BigUint64Array === 'function' ? BigUint64Array : undefined, Float16Array: typeof Float16Array === 'function' ? Float16Array : undefined};"
         "for (const name of Object.keys(exotic)) { if (exotic[name] !== undefined && !refused(0, new exotic[name](eight.buffer.slice(0)))) throw new Error('the native call accepted a ' + name); }"
     )
@@ -227,7 +228,7 @@ def native_call_forms(dist):
 def web_facade_without_fetch(dist):
     """The browser facade loads from bytes in a host with no fetch, Response or Request, which is what lets it run in any ES-module host that can supply the module's bytes."""
     web = (Path(dist) / "web" / "oa").resolve()
-    # The probe is an ES module with top-level await, which Node supports from 14.8; the browser facade is for browsers, so the Node version floor does not apply to it. The gate jobs run a current Node and run this check; the older Node versions in the compatibility matrix say that they skip it.
+    # The probe is an ES module with top-level await, which Node supports from 14.8 (the probe imports the built-in modules without the `node:` scheme, which Node 14 accepts only from 14.13.1); the browser facade is for browsers, so the Node version floor does not apply to it. The gate jobs run a current Node and run this check; the older Node versions in the compatibility matrix say that they skip it.
     version = subprocess.run(["node", "-p", "process.versions.node"], check=True, capture_output=True, text=True).stdout.strip()
     major, minor = (int(part) for part in version.split(".")[:2])
     if (major, minor) < (14, 8):
@@ -235,7 +236,7 @@ def web_facade_without_fetch(dist):
         return
     probe = (
         "delete globalThis.fetch; delete globalThis.Response; delete globalThis.Request;"
-        "const fs = await import('node:fs'); const oa = await import(process.argv[1]);"
+        "const fs = await import('fs'); const oa = await import(process.argv[1]);"
         "await oa.load(fs.readFileSync(process.argv[2]));"
         "if (oa.add(2n, 3n) !== 5n || oa.concat(['a', 'b']) !== 'ab') throw new Error('the browser facade answered wrongly');"
         # The raw call range-checks the identifier as the Node facade does, so the two refuse the same inputs.
@@ -247,7 +248,7 @@ def web_facade_without_fetch(dist):
         "let firstWeb = ''; try { oa.rawCall(2 ** 31, 'not bytes'); } catch (e) { firstWeb = e.constructor.name; } if (firstWeb !== 'RangeError') throw new Error('the browser rawCall read the payload before the identifier: ' + firstWeb);"
         "for (const bad of ['abc', [7, 0, 0, 0, 0], new Float64Array(1)]) { let refused = false; try { oa.rawCall(4, bad); } catch (e) { refused = e instanceof TypeError; } if (!refused) throw new Error('the browser rawCall accepted a payload that is not a Uint8Array'); }"
         # The module's bytes as an ArrayBuffer from another realm, which `instanceof ArrayBuffer` refuses and `fetch` would read as a string.
-        "const vm = await import('node:vm'); const foreign = vm.runInNewContext('new Uint8Array(bytes).buffer', { bytes: fs.readFileSync(process.argv[2]) });"
+        "const vm = await import('vm'); const foreign = vm.runInNewContext('new Uint8Array(bytes).buffer', { bytes: fs.readFileSync(process.argv[2]) });"
         "await oa.load(foreign);"
         "if (oa.add(1n, 1n) !== 2n) throw new Error('the browser facade answered wrongly after loading an ArrayBuffer from another realm');"
     )
@@ -270,7 +271,7 @@ def web_facade_response_subclass(dist):
         "try { await oa.load(new Liar('not wasm', { status: 404 })); } catch (e) { message = String(e.message); }"
         "if (!message.includes('404')) throw new Error('load did not report the real status of a Response subclass: ' + message);"
         # A subclass whose `then` would hand compileStreaming a valid module in place of its own body, which is not wasm: the supplied body is what is compiled, so the load fails, and a load that succeeds followed the substitution.
-        "const fsModule = await import('node:fs');"
+        "const fsModule = await import('fs');"
         "class Thenable extends Response { then(resolve) { resolve(new Response(fsModule.readFileSync(process.argv[2]), { headers: { 'content-type': 'application/wasm' } })); } }"
         "let compiledSomething = false; try { await Promise.race([oa.load(new Thenable('not wasm', { headers: { 'content-type': 'application/wasm' } })).then(() => { compiledSomething = true; }), new Promise((_, reject) => setTimeout(() => reject(new Error('load hung on a Response subclass with then')), 5000))]); } catch (e) { if (String(e.message).includes('hung')) throw e; }"
         "if (compiledSomething) throw new Error('load compiled a module substituted by a Response subclass');"
@@ -309,7 +310,7 @@ def schema_mismatch(dist):
         else:
             web = (copy / "web" / "oa").resolve()
             probe = (
-                "const fs = await import('node:fs'); const oa = await import(process.argv[1]); let message = '';"
+                "const fs = await import('fs'); const oa = await import(process.argv[1]); let message = '';"
                 "try { await oa.load(fs.readFileSync(process.argv[2])); } catch (e) { message = String(e.message); }"
                 "if (!message.includes('different schema')) throw new Error('the browser facade loaded a module built from another schema: ' + message);"
             )
