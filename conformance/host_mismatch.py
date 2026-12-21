@@ -184,6 +184,10 @@ def native_call_forms(dist):
         "if (!refused(0, frame, 'not a buffer')) throw new Error('the native call accepted a third argument that is not a buffer');"
         "if (!refused(0, new DataView(new ArrayBuffer(5)))) throw new Error('the native call accepted a DataView payload');"
         "if (refused(0, new Uint8Array(frame)) || refused(0, new Int16Array(new Uint8Array(frame).buffer.slice(0, 4)))) throw new Error('the native call refused a typed array');"
+        # A typed array is read as the bytes it covers: all of them whatever the element size, and from its own offset in its buffer, so these views of one frame answer exactly as the plain bytes do.
+        "const whole = Buffer.from([7, 1, 0, 0, 0, 0]); const padded = new Uint8Array(10); padded.set(whole, 4); const answer = (view) => Buffer.from(native.call(0, view)).toString('hex');"
+        "const expected = answer(new Uint8Array(whole)); if (expected === answer(new Uint8Array(whole.subarray(0, 3)))) throw new Error('the frame probe does not depend on its bytes');"
+        "for (const [label, view] of [['an Int16Array', new Int16Array(new Uint8Array(whole).buffer)], ['an Int16Array at an offset', new Int16Array(padded.buffer, 4, 3)], ['a Uint8Array at an offset', padded.subarray(4, 10)]]) if (answer(view) !== expected) throw new Error('the native call read ' + label + ' differently from its bytes');"
     )
     subprocess.run(["node", "-e", count_probe, str((Path(dist) / "node" / "oa").resolve())], check=True)
     python_probe = (
