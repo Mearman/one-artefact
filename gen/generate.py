@@ -21,7 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-# The deepest list nesting a schema type may have. The decoders refuse a value nested more than 64 levels (`MAX_DEPTH` in crates/core/src/wire.rs), and a request is itself a list around its arguments with a scalar at the bottom of a type, so a type nested more than about 63 deep could never be sent. The limit is a chosen margin below that, and a deeper type would also make the generated Python literal too deeply parenthesised to parse. A test ties this to the core's constant.
+# The deepest list nesting a schema type may have. The decoders refuse a value nested more than 64 levels (`MAX_DEPTH` in crates/core/src/wire.rs), and a request is itself a list around its arguments with a scalar at the bottom of a type, so a type nested more than about 63 deep could never be sent. The limit is a chosen margin below that.
 MAX_TYPE_DEPTH = 60
 
 # The most parameters one operation may have. A generated JavaScript function declares each parameter by name, and an engine refuses a function with too many, at a count that differs between engines and versions, so a schema past this chosen margin is refused instead of yielding a facade that does not parse. A test generates an operation at the limit and runs the gate's Python and Node syntax checks and type checks over it.
@@ -437,7 +437,7 @@ def generate(schema, out_dir, digest):
     write_files(files, out)
 
 
-# The reparse tag of a directory junction (https://learn.microsoft.com/en-us/windows/win32/fileio/reparse-point-tags); the `stat` module defines it on Windows only.
+# The reparse tag of a directory junction, `IO_REPARSE_TAG_MOUNT_POINT` in [MS-FSCC] "Reparse Tags" (https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/c8e77b37-3909-4fe6-a4ea-2b9d423b1ee4, snapshot http://web.archive.org/web/20261117231129/https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/c8e77b37-3909-4fe6-a4ea-2b9d423b1ee4); the `stat` module defines it on Windows only, and a Windows-only test checks this value against it.
 IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
 
 

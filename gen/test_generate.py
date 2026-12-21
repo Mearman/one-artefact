@@ -280,6 +280,8 @@ class UnusableSchemaFiles(unittest.TestCase):
         junction = types.SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_DIRECTORY, st_reparse_tag=generate.IO_REPARSE_TAG_MOUNT_POINT)
         other_reparse_point = types.SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT, st_reparse_tag=0x9000001A)
         plain_directory = types.SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_DIRECTORY, st_reparse_tag=0)
+        if os.name == "nt":
+            self.assertEqual(generate.IO_REPARSE_TAG_MOUNT_POINT, stat.IO_REPARSE_TAG_MOUNT_POINT)
         self.assertTrue(generate.is_junction(junction))
         self.assertFalse(generate.is_junction(other_reparse_point))
         self.assertFalse(generate.is_junction(plain_directory))

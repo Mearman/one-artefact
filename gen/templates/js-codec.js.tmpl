@@ -130,7 +130,7 @@ function writeFloat(w, value) {
 }
 
 // A lone surrogate has no UTF-8 encoding. TextEncoder would replace it silently; the other facades reject it.
-// Written without a lookbehind, which Safari supports only from 16.4 (https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Lookbehind_assertions), so the browser facade loads on older Safari.
+// Written without a lookbehind, which Safari supports only from 16.4 (`javascript.regular_expressions.lookbehind_assertion` in https://raw.githubusercontent.com/mdn/browser-compat-data/main/javascript/regular_expressions.json, snapshot http://web.archive.org/web/20260615085032/https://raw.githubusercontent.com/mdn/browser-compat-data/main/javascript/regular_expressions.json), so the browser facade loads on older Safari.
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/;
 
 function writeString(w, value) {
