@@ -29,8 +29,15 @@ struct Api {
         *mut *mut c_void,
     ) -> c_int,
     get_value_double: unsafe extern "C" fn(Env, Value, *mut f64) -> c_int,
-    get_buffer_info: unsafe extern "C" fn(Env, Value, *mut *mut c_void, *mut usize) -> c_int,
-    is_typedarray: unsafe extern "C" fn(Env, Value, *mut bool) -> c_int,
+    get_typedarray_info: unsafe extern "C" fn(
+        Env,
+        Value,
+        *mut c_int,
+        *mut usize,
+        *mut *mut c_void,
+        *mut Value,
+        *mut usize,
+    ) -> c_int,
     create_buffer_copy:
         unsafe extern "C" fn(Env, usize, *const c_void, *mut *mut c_void, *mut Value) -> c_int,
     create_uint32: unsafe extern "C" fn(Env, u32, *mut Value) -> c_int,
@@ -47,8 +54,7 @@ fn api() -> Option<&'static Api> {
             set_named_property: resolve::function(c"napi_set_named_property")?,
             get_cb_info: resolve::function(c"napi_get_cb_info")?,
             get_value_double: resolve::function(c"napi_get_value_double")?,
-            get_buffer_info: resolve::function(c"napi_get_buffer_info")?,
-            is_typedarray: resolve::function(c"napi_is_typedarray")?,
+            get_typedarray_info: resolve::function(c"napi_get_typedarray_info")?,
             create_buffer_copy: resolve::function(c"napi_create_buffer_copy")?,
             create_uint32: resolve::function(c"napi_create_uint32")?,
             create_arraybuffer: resolve::function(c"napi_create_arraybuffer")?,
@@ -64,9 +70,12 @@ const OK: c_int = 0;
 // NAPI_AUTO_LENGTH
 const AUTO_LENGTH: usize = usize::MAX;
 
-/// Reads the bytes behind a typed array or Buffer, and answers false for anything else.
+/// The size in bytes of one element of each `napi_typedarray_type`, indexed by its value: Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float32, Float64, BigInt64, BigUint64 and Float16. A type this table does not list is refused rather than read with a guessed size.
+const ELEMENT_BYTES: [usize; 12] = [1, 1, 1, 2, 2, 4, 4, 4, 8, 8, 8, 2];
+
+/// Reads the bytes behind a typed array (a Buffer is one) whatever its element type, and answers false for anything else.
 ///
-/// `napi_get_buffer_info` is specified for a Buffer or typed array only, so the type is checked first with `napi_is_typedarray`, which is available on every supported release and answers false for an object that only inherits from `Uint8Array` and for a proxy of one.
+/// `napi_get_typedarray_info` is documented for every typed array on every supported release, and answers an error for a DataView, for an object that only inherits from `Uint8Array` and for a proxy of one. Its `length` counts elements, so the byte count is that times the element size.
 unsafe fn buffer_info(
     api: &Api,
     env: Env,
@@ -74,11 +83,30 @@ unsafe fn buffer_info(
     data: &mut *mut c_void,
     length: &mut usize,
 ) -> bool {
-    let mut typed = false;
-    if (api.is_typedarray)(env, value, &mut typed) != OK || !typed {
+    let mut kind: c_int = 0;
+    let mut elements: usize = 0;
+    let mut arraybuffer: Value = null_mut();
+    let mut offset: usize = 0;
+    if (api.get_typedarray_info)(
+        env,
+        value,
+        &mut kind,
+        &mut elements,
+        data,
+        &mut arraybuffer,
+        &mut offset,
+    ) != OK
+    {
         return false;
     }
-    (api.get_buffer_info)(env, value, data, length) == OK
+    let Some(size) = usize::try_from(kind)
+        .ok()
+        .and_then(|index| ELEMENT_BYTES.get(index))
+    else {
+        return false;
+    };
+    *length = elements * size;
+    true
 }
 
 unsafe extern "C" fn node_call(env: Env, info: CallbackInfo) -> Value {
